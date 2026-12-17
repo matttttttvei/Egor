@@ -18,6 +18,7 @@ import { WalletTab } from './components/WalletTab';
 import {
   INITIAL_CATALOG_ITEMS,
   INITIAL_TRANSACTIONS,
+  LEGACY_IMAGE_URL_MAP,
   PROMO_CODES,
   SEED_COVER_MAP,
 } from './data/initialData';
@@ -84,6 +85,12 @@ export default function App() {
     return saved.map((item) => {
       if ((!item.images || item.images.length === 0) && SEED_COVER_MAP[item.id]) {
         return { ...item, images: SEED_COVER_MAP[item.id] };
+      }
+      if (item.images && item.images.length > 0) {
+        const mapped = item.images.map((u) => LEGACY_IMAGE_URL_MAP[u] ?? u);
+        if (mapped.some((u, idx) => u !== item.images[idx])) {
+          return { ...item, images: mapped };
+        }
       }
       return item;
     });

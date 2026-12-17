@@ -20,6 +20,10 @@ import {
   buildWindTurbine,
 } from '../utils/jerboaBuilders';
 import { LoadedFbxRival, RivalAnimRole, tryLoadRivalFbx } from '../utils/rivalFbxLoader';
+import grassSpriteImg from '../assets/images/sprite_grass_tuft_1797525431948.jpg';
+import bushSpriteImg from '../assets/images/sprite_steppe_bush_1797525432065.jpg';
+import signSpriteImg from '../assets/images/sprite_road_sign_1797525433410.jpg';
+import ridgeSpriteImg from '../assets/images/sprite_mountain_ridge_1797525434494.jpg';
 
 interface JerboaGameModalProps {
   isOpen: boolean;
@@ -34,10 +38,10 @@ const LANE_X = [-2.4, 0, 2.4];
 const LANES = [0, 1, 2] as const;
 
 const SPRITE_URLS = {
-  grass: './src/assets/images/sprite_grass_tuft_1797525431948.jpg',
-  bush: './src/assets/images/sprite_steppe_bush_1797525432065.jpg',
-  sign: './src/assets/images/sprite_road_sign_1797525433410.jpg',
-  ridge: './src/assets/images/sprite_mountain_ridge_1797525434494.jpg',
+  grass: grassSpriteImg,
+  bush: bushSpriteImg,
+  sign: signSpriteImg,
+  ridge: ridgeSpriteImg,
 } as const;
 
 function createChromaSpriteTexture(
@@ -60,7 +64,9 @@ function createChromaSpriteTexture(
   }
 
   const img = new Image();
-  img.crossOrigin = 'anonymous';
+  if (!/^(data:|blob:)/.test(url)) {
+    img.crossOrigin = 'anonymous';
+  }
   img.onload = () => {
     const maxDim = options?.maxDim ?? 512;
     const scale = Math.min(1, maxDim / Math.max(img.width, img.height));

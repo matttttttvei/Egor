@@ -1,4 +1,7 @@
 import { MarketplacePlatform, ProductItem, ProductSpec } from '../types';
+import coverMechKeyboardImg from '../assets/images/cover_mech_keyboard_1797509961807.jpg';
+import coverThermoMugImg from '../assets/images/cover_thermo_mug_1797509961023.jpg';
+import coverHeavyHoodieImg from '../assets/images/cover_heavy_hoodie_1797509960595.jpg';
 
 export interface ParseResult {
   product: ProductItem;
@@ -332,7 +335,7 @@ function buildSmartFallbackProduct(
     {
       title: 'Беспроводная механика Low-Profile 75%',
       brand: isOzon ? 'Ozon Tech' : 'WB Hardware',
-      image: './src/assets/images/cover_mech_keyboard_1797509961807.jpg',
+      image: coverMechKeyboardImg,
       desc: 'Анодированный алюминиевый корпус, тактильные свитчи и минималистичная белая подсветка. Позиция распознана по артикулу в автономном режиме.',
       specs: [
         { label: 'Подключение', value: 'USB-C / Bluetooth 5.3' },
@@ -344,7 +347,7 @@ function buildSmartFallbackProduct(
     {
       title: 'Термокружка индустриальная 480 мл',
       brand: isOzon ? 'Ozon Home' : 'WB Studio',
-      image: './src/assets/images/cover_thermo_mug_1797509961023.jpg',
+      image: coverThermoMugImg,
       desc: 'Матовая нержавеющая сталь с порошковым покрытием цвета графит. Держит температуру кофе до 12 часов даже в сибирскую метель.',
       specs: [
         { label: 'Объём', value: '480 мл' },
@@ -356,7 +359,7 @@ function buildSmartFallbackProduct(
     {
       title: 'Тяжёлый худи Oversize 520 г/м²',
       brand: isOzon ? 'Ozon Archive' : 'WB Essential',
-      image: './src/assets/images/cover_heavy_hoodie_1797509960595.jpg',
+      image: coverHeavyHoodieImg,
       desc: 'Плотный футер без начёса с архитектурой кроя, идеальной посадкой и скрытыми швами. Можно надевать поверх костюма горничной для маскировки.',
       specs: [
         { label: 'Плотность', value: '520 г/м²' },
