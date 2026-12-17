@@ -317,16 +317,20 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
       return;
     }
 
+    const initialWidth = Math.max(container.clientWidth, window.innerWidth, 320);
+    const initialHeight = Math.max(container.clientHeight, Math.floor(window.innerHeight * 0.72), 320);
+
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.1;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.setSize(initialWidth, initialHeight);
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
+    renderer.domElement.style.touchAction = 'none';
     container.appendChild(renderer.domElement);
 
     const handleContextLost = (e: Event) => {
@@ -339,13 +343,17 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
     scene.background = new THREE.Color(0x0a0a0e);
     scene.fog = new THREE.FogExp2(0x0a0a0e, 0.022);
 
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmremGenerator.dispose();
+    try {
+      const pmremGenerator = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+      pmremGenerator.dispose();
+    } catch {
+      // Fallback to 3-point scene lighting if PMREM is unsupported
+    }
 
     const camera = new THREE.PerspectiveCamera(
       58,
-      container.clientWidth / Math.max(1, container.clientHeight),
+      initialWidth / Math.max(1, initialHeight),
       0.1,
       140
     );
@@ -499,13 +507,19 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
     spawnPool();
 
     if (!isSoftwareGl) {
-      renderer.compile(scene, camera);
+      try {
+        renderer.compile(scene, camera);
+      } catch {
+        // Proceed cleanly if pre-compile fails
+      }
     }
 
-    // Touch swipe detection
+    // Touch swipe & tap-to-jump detection (plus desktop click-to-jump)
     let touchStartX = 0;
     let touchStartY = 0;
+    let handledTouch = false;
     const onTouchStart = (e: TouchEvent) => {
+      handledTouch = true;
       if (e.touches[0]) {
         touchStartX = e.touches[0].clientX;
         touchStartY = e.touches[0].clientY;
@@ -515,24 +529,37 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
       if (!e.changedTouches[0]) return;
       const dx = e.changedTouches[0].clientX - touchStartX;
       const dy = e.changedTouches[0].clientY - touchStartY;
-      if (Math.abs(dx) > 28 && Math.abs(dx) > Math.abs(dy)) {
+      if (Math.abs(dx) > 24 && Math.abs(dx) > Math.abs(dy)) {
         moveLane(dx > 0 ? 1 : -1);
-      } else if (dy < -28 || (Math.abs(dx) < 16 && Math.abs(dy) < 16)) {
+      } else if (dy < -24 || (Math.abs(dx) < 20 && Math.abs(dy) < 20)) {
         triggerJump();
       }
     };
+    const onMouseDown = () => {
+      if (handledTouch) {
+        handledTouch = false;
+        return;
+      }
+      triggerJump();
+    };
     renderer.domElement.addEventListener('touchstart', onTouchStart, { passive: true });
     renderer.domElement.addEventListener('touchend', onTouchEnd, { passive: true });
+    renderer.domElement.addEventListener('mousedown', onMouseDown);
 
     const onResize = () => {
       if (!container) return;
       const w = container.clientWidth;
-      const h = Math.max(1, container.clientHeight);
+      const h = container.clientHeight;
+      if (w < 10 || h < 10) return;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     };
     window.addEventListener('resize', onResize);
+    const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
+    resizeObserver?.observe(container);
+    // Sync size once layout settles
+    requestAnimationFrame(onResize);
 
     // Game simulation state
     let speed = 15.5;
@@ -547,7 +574,11 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
     let cancelled = false;
 
     const afterDraw = (cb: () => void) => {
-      const gl = renderer.getContext() as WebGL2RenderingContext;
+      const gl = renderer.getContext() as WebGL2RenderingContext | null;
+      if (!gl || typeof gl.fenceSync !== 'function') {
+        frameId = window.setTimeout(cb, 80);
+        return;
+      }
       const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
       const poll = () => {
@@ -713,9 +744,11 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
       cancelled = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      resizeObserver?.disconnect();
       window.removeEventListener('resize', onResize);
       renderer.domElement.removeEventListener('touchstart', onTouchStart);
       renderer.domElement.removeEventListener('touchend', onTouchEnd);
+      renderer.domElement.removeEventListener('mousedown', onMouseDown);
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
 
       scene.traverse((obj) => {
@@ -783,7 +816,7 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
         </div>
 
         {/* Dedicated Three.js Canvas Mount */}
-        <div ref={mountRef} className="w-full h-full relative">
+        <div ref={mountRef} className="flex-1 w-full h-full min-h-[300px] relative">
           {webglError && (
             <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[#0A0A0C]">
               <p className="text-sm font-semibold text-[#F5F5F7]">WebGL недоступен на этом устройстве</p>

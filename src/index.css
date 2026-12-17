@@ -125,6 +125,10 @@ body {
 }
 
 .tactile-btn {
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
   transition: transform 0.16s var(--ease-swiss), background-color 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
 }
 
