@@ -1004,7 +1004,49 @@
               dir.position.set(7, 13, 8);
               scene.add(dir);
 
-              // Animated GLSL Aurora Sky Dome + Stars + Moon
+              function makeSpriteTex(url, maxDim, repeatX) {
+                var c = document.createElement('canvas'); c.width = 64; c.height = 64;
+                var x = c.getContext('2d');
+                var tex = new T.CanvasTexture(c);
+                if (repeatX && repeatX > 1) { tex.wrapS = T.RepeatWrapping; tex.repeat.set(repeatX, 1); }
+                var img = new Image();
+                img.crossOrigin = 'anonymous';
+                img.onload = function () {
+                  var sc = Math.min(1, (maxDim || 512) / Math.max(img.width, img.height));
+                  var nw = Math.max(2, Math.round(img.width * sc)), nh = Math.max(2, Math.round(img.height * sc));
+                  c.width = nw; c.height = nh;
+                  x.drawImage(img, 0, 0, nw, nh);
+                  try {
+                    var id = x.getImageData(0, 0, nw, nh), d = id.data;
+                    for (var i = 0; i < d.length; i += 4) {
+                      var r = d[i], g = d[i + 1], b = d[i + 2], me = Math.min(r, b) - g;
+                      if (me > 24 && r > 105 && b > 105) {
+                        if (me >= 72) d[i + 3] = 0;
+                        else { d[i + 3] = Math.round(255 * (1 - (me - 24) / 48)); d[i] = Math.min(r, g + 18); d[i + 2] = Math.min(b, g + 18); }
+                      }
+                    }
+                    x.putImageData(id, 0, 0);
+                  } catch (e) {
+                    x.clearRect(0, 0, nw, nh);
+                    x.fillStyle = '#2a2d36';
+                    x.fillRect(nw * 0.25, nh * 0.3, nw * 0.5, nh * 0.65);
+                  }
+                  tex.needsUpdate = true;
+                };
+                img.src = url;
+                return tex;
+              }
+
+              var spTex = {
+                grass: makeSpriteTex('./src/assets/images/sprite_grass_tuft_1797525431948.jpg', 512, 1),
+                bush: makeSpriteTex('./src/assets/images/sprite_steppe_bush_1797525432065.jpg', 512, 1),
+                sign: makeSpriteTex('./src/assets/images/sprite_road_sign_1797525433410.jpg', 512, 1),
+                parcel: makeSpriteTex('./src/assets/images/sprite_parcel_obstacle_1797525433305.jpg', 512, 1),
+                cone: makeSpriteTex('./src/assets/images/sprite_hazard_cone_1797525433884.jpg', 512, 1),
+                ridge: makeSpriteTex('./src/assets/images/sprite_mountain_ridge_1797525434494.jpg', 1024, 2)
+              };
+
+              // Animated GLSL Aurora Sky Dome + Stars + Moon + Flat Mountain Ridge
               var skyMat = new T.ShaderMaterial({
                 side: T.BackSide, depthWrite: false,
                 uniforms: { uTime: { value: 0 } },
@@ -1012,6 +1054,13 @@
                 fragmentShader: 'varying vec3 vP; uniform float uTime; void main(){ vec3 d=normalize(vP); float h=clamp(d.y,0.0,1.0); vec3 col=mix(vec3(0.085,0.105,0.165), vec3(0.018,0.022,0.04), smoothstep(0.0,0.7,h)); float w=sin(d.x*5.0+uTime*0.45)*0.5+cos(d.z*4.0-uTime*0.35)*0.5; float am=smoothstep(0.05,0.28,h)*(1.0-smoothstep(0.28,0.62,h)); col+=mix(vec3(0.12,0.38,0.48),vec3(0.55,0.28,0.48),sin(uTime*0.25)*0.5+0.5)*am*smoothstep(0.15,0.85,w*0.5+0.5)*0.24; gl_FragColor=vec4(col,1.0); }'
               });
               scene.add(new T.Mesh(new T.SphereGeometry(125, 24, 16), skyMat));
+
+              var ridgePlane = new T.Mesh(
+                new T.PlaneGeometry(210, 34),
+                new T.MeshBasicMaterial({ map: spTex.ridge, transparent: true, alphaTest: 0.25, side: T.DoubleSide, depthWrite: false })
+              );
+              ridgePlane.position.set(0, 12.2, -98);
+              scene.add(ridgePlane);
 
               var starPos = new Float32Array(360 * 3);
               for (var s = 0; s < 360; s++) {
@@ -1044,13 +1093,26 @@
               var curbR = curbL.clone(); curbR.position.x = 4.08;
               scene.add(curbL, curbR);
 
-              // Roadside Pine Trees, Streetlamps & Overhead Arches
+              // Roadside Pine Trees, Flat Grass/Bushes/Signs, Streetlamps & Overhead Arches
               var props = [];
               var trunkMat = new T.MeshStandardMaterial({ color: 0x2e2520, roughness: 0.9 });
               var foliageMat = new T.MeshStandardMaterial({ color: 0x1b2622, roughness: 0.85 });
               var snowMat = new T.MeshStandardMaterial({ color: 0xe6e9ef, roughness: 0.9 });
               var poleMat = new T.MeshStandardMaterial({ color: 0x2c2e38, roughness: 0.5, metalness: 0.6 });
               var bulbMat = new T.MeshBasicMaterial({ color: 0xffe4b5 });
+              var grassM = new T.MeshStandardMaterial({ map: spTex.grass, transparent: true, alphaTest: 0.36, side: T.DoubleSide, roughness: 0.9 });
+              var bushM = new T.MeshStandardMaterial({ map: spTex.bush, transparent: true, alphaTest: 0.36, side: T.DoubleSide, roughness: 0.9 });
+              var signM = new T.MeshStandardMaterial({ map: spTex.sign, transparent: true, alphaTest: 0.36, side: T.DoubleSide, roughness: 0.45 });
+              var grassG = new T.PlaneGeometry(1.45, 1.3);
+              var bushG = new T.PlaneGeometry(1.85, 1.65);
+              var signG = new T.PlaneGeometry(1.75, 2.35);
+
+              function makeCrossTuft(mat, geo, hh) {
+                var gg = new T.Group();
+                var p1 = new T.Mesh(geo, mat); p1.position.y = hh * 0.46;
+                var p2 = new T.Mesh(geo, mat); p2.position.y = hh * 0.46; p2.rotation.y = Math.PI * 0.38;
+                gg.add(p1, p2); return gg;
+              }
 
               for (var p = 0; p < 14; p++) {
                 var pz = -p * 10.5;
@@ -1061,10 +1123,23 @@
                   var c2 = new T.Mesh(new T.ConeGeometry(0.75, 1.25, 7), foliageMat); c2.position.y = 2.35;
                   var sn = new T.Mesh(new T.ConeGeometry(0.45, 0.55, 7), snowMat); sn.position.y = 2.75;
                   tree.add(tr, c1, c2, sn);
-                  tree.position.set(side * (6.4 + Math.random() * 4), 0, pz);
+                  tree.position.set(side * (7.2 + Math.random() * 4), 0, pz);
                   scene.add(tree);
                   props.push({ mesh: tree, z: pz, span: 147 });
+
+                  var tuft = makeCrossTuft((p + (side > 0 ? 1 : 0)) % 3 === 0 ? bushM : grassM, (p + (side > 0 ? 1 : 0)) % 3 === 0 ? bushG : grassG, (p + (side > 0 ? 1 : 0)) % 3 === 0 ? 1.65 : 1.3);
+                  tuft.position.set(side * (4.8 + Math.random() * 2.0), -0.02, pz - 3.5);
+                  scene.add(tuft);
+                  props.push({ mesh: tuft, z: pz - 3.5, span: 147 });
                 });
+                if (p % 3 === 0) {
+                  var sg = new T.Group();
+                  var sm = new T.Mesh(signG, signM); sm.position.y = 1.15;
+                  sg.add(sm);
+                  sg.position.set(p % 6 === 0 ? -4.55 : 4.55, 0, pz - 1.5);
+                  scene.add(sg);
+                  props.push({ mesh: sg, z: pz - 1.5, span: 147 });
+                }
                 if (p % 2 === 0) {
                   var ls = p % 4 === 0 ? -4.7 : 4.7;
                   var lamp = new T.Group();
@@ -1107,20 +1182,29 @@
               jerboa.add(body, head, earL, earR, legL, legR, tail, tuft);
               scene.add(jerboa);
 
+              var parcelM = new T.MeshStandardMaterial({ map: spTex.parcel, transparent: true, alphaTest: 0.36, side: T.DoubleSide });
+              var coneM = new T.MeshStandardMaterial({ map: spTex.cone, transparent: true, alphaTest: 0.36, side: T.DoubleSide });
               var lane = 1, vy = 0, onGround = true, dist = 0, coins = 0, speed = 15.5, dead = false, elapsed = 0, phase = 0;
               var LANES = [-2.4, 0, 2.4];
               var items = [];
               for (var i = 0; i < 14; i++) {
                 var isCoin = i % 2 === 1;
                 var isPink = i === 11;
-                var mesh = isPink
-                  ? new T.Mesh(new T.OctahedronGeometry(0.42, 0), new T.MeshStandardMaterial({ color: 0xf472b6, emissive: 0x4b1230 }))
-                  : isCoin
-                    ? new T.Mesh(new T.CylinderGeometry(0.42, 0.42, 0.1, 16), new T.MeshStandardMaterial({ color: 0xf5c451, metalness: 0.85, roughness: 0.2 }))
-                    : new T.Mesh(new T.BoxGeometry(1.45, 1.1, 1.25), new T.MeshStandardMaterial({ color: 0x2a2c36 }));
-                if (isCoin && !isPink) mesh.rotation.x = Math.PI / 2;
+                var mesh;
+                if (isPink) {
+                  mesh = new T.Mesh(new T.OctahedronGeometry(0.42, 0), new T.MeshStandardMaterial({ color: 0xf472b6, emissive: 0x4b1230 }));
+                } else if (isCoin) {
+                  mesh = new T.Mesh(new T.CylinderGeometry(0.42, 0.42, 0.1, 16), new T.MeshStandardMaterial({ color: 0xf5c451, metalness: 0.85, roughness: 0.2 }));
+                  mesh.rotation.x = Math.PI / 2;
+                } else if (i % 6 === 0) {
+                  mesh = new T.Mesh(new T.BoxGeometry(1.45, 1.1, 0.8), new T.MeshStandardMaterial({ color: 0x2a2c36 }));
+                } else if (i % 6 === 2) {
+                  mesh = new T.Mesh(new T.PlaneGeometry(1.55, 1.55), parcelM);
+                } else {
+                  mesh = new T.Mesh(new T.PlaneGeometry(1.42, 1.52), coneM);
+                }
                 var ln = Math.floor(Math.random() * 3);
-                mesh.position.set(LANES[ln], isCoin ? 0.72 : 0.55, -24 - i * 10.5);
+                mesh.position.set(LANES[ln], isCoin ? 0.72 : (i % 6 === 0 ? 0.55 : 0.72), -24 - i * 10.5);
                 scene.add(mesh);
                 items.push({ mesh: mesh, lane: ln, kind: isPink ? 'pink' : isCoin ? 'coin' : 'obs', active: true });
               }

@@ -2,6 +2,24 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { IconClose } from './Icons';
+import { createJerboaTextureLibrary, PBRTextureSet } from '../utils/jerboaTextures';
+import {
+  buildBarrierObstacle,
+  buildJerboaMesh,
+  buildOverheadArch,
+  buildParcelCrateObstacle,
+  buildPineTree,
+  buildRivalHumanMesh,
+  buildRollingLogObstacle,
+  buildShippingContainerObstacle,
+  buildSkyDome,
+  buildSnowyRock,
+  buildStreetLamp,
+  buildTallWallObstacle,
+  buildTrafficConeObstacle,
+  buildWindTurbine,
+} from '../utils/jerboaBuilders';
+import { LoadedFbxRival, RivalAnimRole, tryLoadRivalFbx } from '../utils/rivalFbxLoader';
 
 interface JerboaGameModalProps {
   isOpen: boolean;
@@ -13,385 +31,107 @@ interface JerboaGameModalProps {
 }
 
 const LANE_X = [-2.4, 0, 2.4];
+const LANES = [0, 1, 2] as const;
 
-function createRoadTexture(maxAniso: number): THREE.CanvasTexture {
+const SPRITE_URLS = {
+  grass: './src/assets/images/sprite_grass_tuft_1797525431948.jpg',
+  bush: './src/assets/images/sprite_steppe_bush_1797525432065.jpg',
+  sign: './src/assets/images/sprite_road_sign_1797525433410.jpg',
+  ridge: './src/assets/images/sprite_mountain_ridge_1797525434494.jpg',
+} as const;
+
+function createChromaSpriteTexture(
+  url: string,
+  maxAniso: number,
+  options?: { maxDim?: number; repeatX?: number }
+): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 1024;
+  c.width = 4;
+  c.height = 4;
   const ctx = c.getContext('2d')!;
-
-  // Rich matte asphalt base
-  ctx.fillStyle = '#13141a';
-  ctx.fillRect(0, 0, 1024, 1024);
-
-  // Subtle tire wear bands in the 3 lanes
-  const laneCenters = [190, 512, 834];
-  for (const cx of laneCenters) {
-    const grad = ctx.createLinearGradient(cx - 80, 0, cx + 80, 0);
-    grad.addColorStop(0, 'rgba(0,0,0,0)');
-    grad.addColorStop(0.5, 'rgba(255,255,255,0.035)');
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(cx - 80, 0, 160, 1024);
-  }
-
-  // Asphalt micro-aggregate grain
-  for (let i = 0; i < 6500; i++) {
-    const x = Math.random() * 1024;
-    const y = Math.random() * 1024;
-    const a = 0.02 + Math.random() * 0.055;
-    ctx.fillStyle = Math.random() > 0.3 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a * 1.4})`;
-    ctx.fillRect(x, y, 2, 2);
-  }
-
-  // Crisp outer shoulder lines
-  ctx.fillStyle = 'rgba(245, 245, 247, 0.72)';
-  ctx.fillRect(28, 0, 10, 1024);
-  ctx.fillRect(986, 0, 10, 1024);
-
-  // Dashed lane separators
-  ctx.fillStyle = 'rgba(245, 245, 247, 0.5)';
-  for (let y = 24; y < 1024; y += 128) {
-    ctx.fillRect(344, y, 8, 66);
-    ctx.fillRect(672, y, 8, 66);
-  }
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1, 14);
-  tex.anisotropy = maxAniso;
-  return tex;
-}
-
-function createHazardTexture(maxAniso: number): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#18181f';
-  ctx.fillRect(0, 0, 256, 256);
-
-  ctx.fillStyle = '#f5f5f7';
-  for (let i = -256; i < 512; i += 48) {
-    ctx.beginPath();
-    ctx.moveTo(i, 0);
-    ctx.lineTo(i + 24, 0);
-    ctx.lineTo(i + 280, 256);
-    ctx.lineTo(i + 256, 256);
-    ctx.closePath();
-    ctx.fill();
-  }
+  ctx.clearRect(0, 0, 4, 4);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAniso;
+  if (options?.repeatX && options.repeatX > 1) {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.repeat.set(options.repeatX, 1);
+  }
+
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    const maxDim = options?.maxDim ?? 512;
+    const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+    const w = Math.max(2, Math.round(img.width * scale));
+    const h = Math.max(2, Math.round(img.height * scale));
+    c.width = w;
+    c.height = h;
+    ctx.drawImage(img, 0, 0, w, h);
+
+    try {
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const data = imgData.data;
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+        const magentaExcess = Math.min(r, b) - g;
+        if (magentaExcess > 24 && r > 105 && b > 105) {
+          if (magentaExcess >= 72) {
+            data[i + 3] = 0;
+          } else {
+            const t = (magentaExcess - 24) / 48;
+            data[i + 3] = Math.round(255 * (1 - t));
+            data[i] = Math.min(r, g + 18);
+            data[i + 2] = Math.min(b, g + 18);
+          }
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+    } catch {
+      // Keep original pixels if canvas is tainted
+    }
+    tex.needsUpdate = true;
+  };
+  img.src = url;
   return tex;
 }
 
-function buildSkyDome(): {
-  skyMesh: THREE.Mesh;
-  skyMat: THREE.ShaderMaterial;
-  stars: THREE.Points;
-  moonGroup: THREE.Group;
-} {
-  const skyGeo = new THREE.SphereGeometry(125, 32, 20);
-  const skyMat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    uniforms: {
-      uTime: { value: 0 },
-    },
-    vertexShader: `
-      varying vec3 vWorldPos;
-      void main() {
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vWorldPos = wp.xyz;
-        gl_Position = projectionMatrix * viewMatrix * wp;
-      }
-    `,
-    fragmentShader: `
-      varying vec3 vWorldPos;
-      uniform float uTime;
-      void main() {
-        vec3 dir = normalize(vWorldPos);
-        float h = clamp(dir.y, 0.0, 1.0);
-        vec3 horizon = vec3(0.085, 0.105, 0.165);
-        vec3 midSky = vec3(0.035, 0.045, 0.085);
-        vec3 zenith = vec3(0.015, 0.018, 0.032);
-        vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.35, h));
-        col = mix(col, zenith, smoothstep(0.35, 0.9, h));
-
-        // Animated subtle northern aurora band near horizon
-        float wave = sin(dir.x * 5.0 + uTime * 0.45) * 0.5 + cos(dir.z * 4.0 - uTime * 0.35) * 0.5;
-        float auroraMask = smoothstep(0.05, 0.28, h) * (1.0 - smoothstep(0.28, 0.62, h));
-        float ribbon = smoothstep(0.15, 0.85, wave * 0.5 + 0.5);
-        vec3 auroraCol = mix(vec3(0.12, 0.38, 0.48), vec3(0.55, 0.28, 0.48), sin(uTime * 0.25 + dir.x * 2.0) * 0.5 + 0.5);
-        col += auroraCol * auroraMask * ribbon * 0.22;
-
-        gl_FragColor = vec4(col, 1.0);
-      }
-    `,
-  });
-  const skyMesh = new THREE.Mesh(skyGeo, skyMat);
-
-  // Twinkling Starfield
-  const starCount = 460;
-  const starPositions = new Float32Array(starCount * 3);
-  for (let i = 0; i < starCount; i++) {
-    const theta = Math.random() * Math.PI * 2;
-    const phi = Math.random() * Math.PI * 0.46;
-    const r = 112;
-    starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-    starPositions[i * 3 + 1] = r * Math.cos(phi) + 4;
-    starPositions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
-  }
-  const starGeo = new THREE.BufferGeometry();
-  starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
-  const starMat = new THREE.PointsMaterial({
-    color: 0xf5f5f7,
-    size: 0.72,
-    sizeAttenuation: true,
-    transparent: true,
-    opacity: 0.85,
-  });
-  const stars = new THREE.Points(starGeo, starMat);
-
-  // Crisp Moon + atmospheric halo
-  const moonGroup = new THREE.Group();
-  moonGroup.position.set(-28, 34, -85);
-  const moon = new THREE.Mesh(
-    new THREE.SphereGeometry(4.2, 24, 20),
-    new THREE.MeshBasicMaterial({ color: 0xf5f5f7 })
-  );
-  const halo = new THREE.Mesh(
-    new THREE.RingGeometry(4.4, 8.2, 32),
-    new THREE.MeshBasicMaterial({
-      color: 0x9fb8ff,
-      transparent: true,
-      opacity: 0.14,
-      side: THREE.DoubleSide,
-    })
-  );
-  moonGroup.add(moon, halo);
-
-  return { skyMesh, skyMat, stars, moonGroup };
+function createWarmLightPoolTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255, 224, 165, 0.42)');
+  grad.addColorStop(0.45, 'rgba(255, 206, 130, 0.16)');
+  grad.addColorStop(1, 'rgba(255, 200, 120, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
-function buildPineTree(trunkMat: THREE.Material, foliageMat: THREE.Material, snowMat: THREE.Material): THREE.Group {
-  const g = new THREE.Group();
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 1.1, 7), trunkMat);
-  trunk.position.y = 0.55;
-  g.add(trunk);
-
-  const tiers = [
-    { y: 1.55, r: 1.05, h: 1.5 },
-    { y: 2.35, r: 0.82, h: 1.35 },
-    { y: 3.05, r: 0.55, h: 1.1 },
-  ];
-  for (const t of tiers) {
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(t.r, t.h, 8), foliageMat);
-    cone.position.y = t.y;
-    g.add(cone);
-
-    const snowCap = new THREE.Mesh(new THREE.ConeGeometry(t.r * 0.62, t.h * 0.42, 8), snowMat);
-    snowCap.position.y = t.y + t.h * 0.3;
-    g.add(snowCap);
-  }
-  return g;
+function scrollPBRSetY(set: PBRTextureSet, deltaOffsetY: number) {
+  set.map.offset.y = (set.map.offset.y + deltaOffsetY) % 1;
+  set.normalMap.offset.y = (set.normalMap.offset.y + deltaOffsetY) % 1;
+  set.roughnessMap.offset.y = (set.roughnessMap.offset.y + deltaOffsetY) % 1;
 }
 
-function buildStreetLamp(poleMat: THREE.Material, bulbMat: THREE.Material, side: number): THREE.Group {
-  const g = new THREE.Group();
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 5.2, 8), poleMat);
-  pole.position.y = 2.6;
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.09, 0.09), poleMat);
-  arm.position.set(side > 0 ? -0.65 : 0.65, 5.15, 0);
-  const lampHead = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.12, 0.28), bulbMat);
-  lampHead.position.set(side > 0 ? -1.15 : 1.15, 5.06, 0);
-  g.add(pole, arm, lampHead);
-  return g;
-}
+const MIN_FOG_STRENGTH = 1;
+const MAX_FOG_STRENGTH = 2.5;
+const FOG_STORAGE_KEY = 'archive_jerboa_fog_strength';
 
-function buildOverheadArch(steelMat: THREE.Material, beaconMat: THREE.Material): THREE.Group {
-  const g = new THREE.Group();
-  const pillarGeo = new THREE.BoxGeometry(0.32, 6.2, 0.32);
-  const leftPillar = new THREE.Mesh(pillarGeo, steelMat);
-  leftPillar.position.set(-4.6, 3.1, 0);
-  const rightPillar = new THREE.Mesh(pillarGeo, steelMat);
-  rightPillar.position.set(4.6, 3.1, 0);
-
-  const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.34, 0.45), steelMat);
-  crossBeam.position.set(0, 6.1, 0);
-
-  const signPlate = new THREE.Mesh(
-    new THREE.BoxGeometry(4.2, 0.68, 0.14),
-    new THREE.MeshStandardMaterial({ color: 0x16161c, roughness: 0.4, metalness: 0.5 })
-  );
-  signPlate.position.set(0, 6.1, 0.24);
-
-  const beaconGeo = new THREE.SphereGeometry(0.14, 10, 10);
-  const b1 = new THREE.Mesh(beaconGeo, beaconMat);
-  b1.position.set(-2.4, 6.38, 0.22);
-  const b2 = new THREE.Mesh(beaconGeo, beaconMat);
-  b2.position.set(0, 6.38, 0.22);
-  const b3 = new THREE.Mesh(beaconGeo, beaconMat);
-  b3.position.set(2.4, 6.38, 0.22);
-
-  g.add(leftPillar, rightPillar, crossBeam, signPlate, b1, b2, b3);
-  return g;
-}
-
-function buildJerboaMesh(): {
-  group: THREE.Group;
-  torso: THREE.Mesh;
-  headGroup: THREE.Group;
-  leftLeg: THREE.Group;
-  rightLeg: THREE.Group;
-  tailGroup: THREE.Group;
-  ears: [THREE.Group, THREE.Group];
-} {
-  const group = new THREE.Group();
-
-  const furMat = new THREE.MeshStandardMaterial({
-    color: 0xd6b58d,
-    roughness: 0.85,
-    metalness: 0.02,
-  });
-  const bellyMat = new THREE.MeshStandardMaterial({
-    color: 0xf4e8d6,
-    roughness: 0.9,
-    metalness: 0.0,
-  });
-  const earInnerMat = new THREE.MeshStandardMaterial({
-    color: 0xe6a5b2,
-    roughness: 0.65,
-    metalness: 0.02,
-  });
-  const eyeMat = new THREE.MeshStandardMaterial({
-    color: 0x101014,
-    roughness: 0.12,
-    metalness: 0.25,
-  });
-  const tuftBlackMat = new THREE.MeshStandardMaterial({ color: 0x16161a, roughness: 0.8 });
-  const tuftWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f7, roughness: 0.85 });
-
-  // 1. Primary torso
-  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 20), furMat);
-  torso.scale.set(0.92, 0.98, 1.18);
-  torso.position.set(0, 0.62, 0);
-  torso.castShadow = true;
-  group.add(torso);
-
-  // 2. Belly patch
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.35, 18, 16), bellyMat);
-  belly.scale.set(0.84, 0.85, 0.95);
-  belly.position.set(0, 0.56, -0.1);
-  group.add(belly);
-
-  // 3. Head Group (head, nose, eyes, ears)
-  const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.94, -0.28);
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.33, 22, 18), furMat);
-  head.scale.set(1.04, 0.92, 1.08);
-  head.castShadow = true;
-  headGroup.add(head);
-
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), earInnerMat);
-  nose.position.set(0, -0.02, -0.34);
-  headGroup.add(nose);
-
-  const eyeGeo = new THREE.SphereGeometry(0.068, 14, 12);
-  const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
-  leftEye.position.set(-0.2, 0.06, -0.22);
-  const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
-  rightEye.position.set(0.2, 0.06, -0.22);
-  headGroup.add(leftEye, rightEye);
-
-  const createEar = (side: number) => {
-    const earPivot = new THREE.Group();
-    earPivot.position.set(side * 0.17, 0.21, 0.1);
-    earPivot.rotation.set(-0.18, 0, -side * 0.28);
-
-    const outer = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.46, 8, 14), furMat);
-    outer.scale.set(0.95, 1, 0.45);
-    outer.position.y = 0.26;
-    outer.castShadow = true;
-
-    const inner = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.35, 6, 12), earInnerMat);
-    inner.scale.set(0.9, 1, 0.35);
-    inner.position.set(0, 0.25, -0.025);
-
-    earPivot.add(outer, inner);
-    headGroup.add(earPivot);
-    return earPivot;
+function getFogBounds(strength: number): { near: number; far: number } {
+  const clamped = THREE.MathUtils.clamp(strength, MIN_FOG_STRENGTH, MAX_FOG_STRENGTH);
+  const t = (clamped - MIN_FOG_STRENGTH) / (MAX_FOG_STRENGTH - MIN_FOG_STRENGTH);
+  return {
+    near: THREE.MathUtils.lerp(22, 8, t),
+    far: THREE.MathUtils.lerp(124, 42, t),
   };
-  const leftEar = createEar(-1);
-  const rightEar = createEar(1);
-  group.add(headGroup);
-
-  // 4. Tiny front paws
-  const frontPawGeo = new THREE.CapsuleGeometry(0.045, 0.14, 6, 10);
-  const fpLeft = new THREE.Mesh(frontPawGeo, bellyMat);
-  fpLeft.position.set(-0.16, 0.52, -0.38);
-  fpLeft.rotation.x = Math.PI / 3;
-  const fpRight = new THREE.Mesh(frontPawGeo, bellyMat);
-  fpRight.position.set(0.16, 0.52, -0.38);
-  fpRight.rotation.x = Math.PI / 3;
-  group.add(fpLeft, fpRight);
-
-  // 5. Long articulated hind legs
-  const createHindLeg = (side: number) => {
-    const leg = new THREE.Group();
-    leg.position.set(side * 0.26, 0.44, 0.12);
-
-    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.22, 6, 12), furMat);
-    thigh.position.set(0, -0.08, 0.04);
-    thigh.rotation.x = -0.35;
-    thigh.castShadow = true;
-
-    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.026, 0.36, 10), bellyMat);
-    shin.position.set(0, -0.26, 0.05);
-    shin.rotation.x = 0.25;
-
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.045, 0.36), bellyMat);
-    foot.position.set(0, -0.41, -0.06);
-    foot.castShadow = true;
-
-    leg.add(thigh, shin, foot);
-    group.add(leg);
-    return leg;
-  };
-  const leftLeg = createHindLeg(-1);
-  const rightLeg = createHindLeg(1);
-
-  // 6. Long curved tail + black-and-white banner tuft
-  const tailGroup = new THREE.Group();
-  tailGroup.position.set(0, 0.48, 0.35);
-
-  const tailCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0, 0),
-    new THREE.Vector3(0, 0.08, 0.55),
-    new THREE.Vector3(0, 0.32, 1.1),
-    new THREE.Vector3(0, 0.46, 1.55),
-  ]);
-  const tailMesh = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 18, 0.032, 8, false), furMat);
-  tailMesh.castShadow = true;
-
-  const tuftBlack = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), tuftBlackMat);
-  tuftBlack.scale.set(0.9, 0.9, 1.45);
-  tuftBlack.position.set(0, 0.48, 1.62);
-
-  const tuftWhite = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), tuftWhiteMat);
-  tuftWhite.scale.set(0.85, 0.85, 1.3);
-  tuftWhite.position.set(0, 0.51, 1.74);
-
-  tailGroup.add(tailMesh, tuftBlack, tuftWhite);
-  group.add(tailGroup);
-
-  return { group, torso, headGroup, leftLeg, rightLeg, tailGroup, ears: [leftEar, rightEar] };
 }
 
 export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
@@ -403,12 +143,27 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
   onUiClick,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const speechBubbleRef = useRef<HTMLDivElement | null>(null);
   const [score, setScore] = useState(0);
   const [distance, setDistance] = useState(0);
   const [speedKmh, setSpeedKmh] = useState(28);
   const [coins, setCoins] = useState(0);
   const [gameOver, setGameOver] = useState(false);
   const [webglError, setWebglError] = useState(false);
+  const [fogStrength, setFogStrength] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem(FOG_STORAGE_KEY));
+      if (Number.isFinite(saved)) {
+        return THREE.MathUtils.clamp(saved, MIN_FOG_STRENGTH, MAX_FOG_STRENGTH);
+      }
+    } catch {
+      // Ignore storage access failures
+    }
+    return MIN_FOG_STRENGTH;
+  });
+
+  const fogStrengthRef = useRef(fogStrength);
+  fogStrengthRef.current = fogStrength;
 
   const controlsRef = useRef({
     lane: 1,
@@ -502,10 +257,14 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
     const initialWidth = Math.max(container.clientWidth, window.innerWidth, 320);
     const initialHeight = Math.max(container.clientHeight, Math.floor(window.innerHeight * 0.72), 320);
 
+    const isCompactMobile = initialWidth < 768;
+
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.toneMappingExposure = 1.25;
+    renderer.setPixelRatio(
+      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, isCompactMobile ? 1.5 : 2)
+    );
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.setSize(initialWidth, initialHeight);
@@ -522,8 +281,11 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b0e17);
-    scene.fog = new THREE.FogExp2(0x101524, 0.016);
+    const fogColor = 0x243656;
+    scene.background = new THREE.Color(fogColor);
+    const initialFogBounds = getFogBounds(fogStrengthRef.current);
+    const sceneFog = new THREE.Fog(fogColor, initialFogBounds.near, initialFogBounds.far);
+    scene.fog = sceneFog;
 
     try {
       const pmremGenerator = new THREE.PMREMGenerator(renderer);
@@ -537,286 +299,906 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
       58,
       initialWidth / Math.max(1, initialHeight),
       0.1,
-      180
+      190
     );
-    camera.position.set(0, 3.65, 5.9);
-    camera.lookAt(0, 0.9, -4);
+    camera.position.set(0, 3.75, 6.0);
+    camera.lookAt(0, 0.95, -4);
 
-    // 3-Point Studio + Nocturnal Moon Lighting
-    const hemi = new THREE.HemisphereLight(0x9cb8ff, 0x181820, 0.85);
+    // Balanced Winter Twilight + Warm Streetlamp Lighting Rig
+    const hemi = new THREE.HemisphereLight(0xc2dcff, 0x4b5c78, 1.45);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xfff1dc, 1.9);
-    keyLight.position.set(8, 14, 7);
+    const keyLight = new THREE.DirectionalLight(0xfff3e0, 2.75);
+    keyLight.position.set(11, 18, 9);
     keyLight.castShadow = !isSoftwareGl;
-    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.mapSize.set(isCompactMobile ? 1024 : 2048, isCompactMobile ? 1024 : 2048);
     keyLight.shadow.camera.near = 1;
-    keyLight.shadow.camera.far = 36;
-    keyLight.shadow.camera.left = -12;
-    keyLight.shadow.camera.right = 12;
-    keyLight.shadow.camera.top = 12;
-    keyLight.shadow.camera.bottom = -12;
-    keyLight.shadow.bias = -0.0005;
-    keyLight.shadow.normalBias = 0.02;
+    keyLight.shadow.camera.far = 46;
+    keyLight.shadow.camera.left = isCompactMobile ? -10 : -14;
+    keyLight.shadow.camera.right = isCompactMobile ? 10 : 14;
+    keyLight.shadow.camera.top = 18;
+    keyLight.shadow.camera.bottom = isCompactMobile ? -12 : -16;
+    keyLight.shadow.bias = -0.0004;
+    keyLight.shadow.normalBias = 0.025;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xa5c4ff, 0.75);
-    rimLight.position.set(-7, 6, -12);
+    const rimLight = new THREE.DirectionalLight(0x9dc6ff, 1.3);
+    rimLight.position.set(-10, 8, -14);
     scene.add(rimLight);
 
-    // Animated Sky Dome + Stars + Moon
+    // Subtle cool-neutral fill light following player area so hero & obstacles always read cleanly
+    const heroFillLight = new THREE.PointLight(0xdcebff, 3.6, 14, 1.4);
+    heroFillLight.position.set(0, 3.4, 2.6);
+    scene.add(heroFillLight);
+
+    // Two dynamic warm streetlamp PointLights that snap to the nearest lamps
+    const lampPointLights = [
+      new THREE.PointLight(0xffcf87, 16, 20, 1.5),
+      new THREE.PointLight(0xffcf87, 16, 20, 1.5),
+    ];
+    lampPointLights.forEach((pl) => scene.add(pl));
+
+    // Animated Sky Dome + Stars + Moon + Horizon Ridge
     const { skyMesh, skyMat, stars, moonGroup } = buildSkyDome();
     scene.add(skyMesh, stars, moonGroup);
 
-    // Ground Terrain + Snow Shoulder
+    const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    const texLib = createJerboaTextureLibrary(maxAniso);
+    const lightPoolTex = createWarmLightPoolTexture();
+
+    const spriteTextures = {
+      grass: createChromaSpriteTexture(SPRITE_URLS.grass, maxAniso, { maxDim: 512 }),
+      bush: createChromaSpriteTexture(SPRITE_URLS.bush, maxAniso, { maxDim: 512 }),
+      sign: createChromaSpriteTexture(SPRITE_URLS.sign, maxAniso, { maxDim: 512 }),
+      ridge: createChromaSpriteTexture(SPRITE_URLS.ridge, maxAniso, { maxDim: 1024, repeatX: 2 }),
+    };
+
+    const ridgeMat = new THREE.MeshBasicMaterial({
+      map: spriteTextures.ridge,
+      transparent: true,
+      alphaTest: 0.25,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ridgePlane = new THREE.Mesh(new THREE.PlaneGeometry(230, 38), ridgeMat);
+    ridgePlane.position.set(0, 13.5, -106);
+    ridgePlane.matrixAutoUpdate = false;
+    ridgePlane.updateMatrix();
+    scene.add(ridgePlane);
+
+    // Textured Scrolling Snow Ground Terrain (240 x 260, UV tile = 260 / 26 = 10.0m)
     const groundMat = new THREE.MeshStandardMaterial({
-      color: 0x12141c,
-      roughness: 0.94,
+      map: texLib.snow.map,
+      normalMap: texLib.snow.normalMap,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: texLib.snow.roughnessMap,
+      roughness: 0.92,
       metalness: 0.04,
     });
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(220, 260), groundMat);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 260), groundMat);
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(0, -0.04, -85);
     ground.receiveShadow = true;
+    ground.matrixAutoUpdate = false;
+    ground.updateMatrix();
     scene.add(ground);
 
-    // High-detail Asphalt Road + Raised Concrete Curbs
-    const maxAniso = renderer.capabilities.getMaxAnisotropy();
-    const roadTex = createRoadTexture(maxAniso);
+    // Ultra-Detailed Winter Asphalt Road (8.1 x 175, UV tile = 175 / 14 = 12.5m)
     const roadMat = new THREE.MeshStandardMaterial({
-      map: roadTex,
-      roughness: 0.72,
+      map: texLib.road.map,
+      normalMap: texLib.road.normalMap,
+      normalScale: new THREE.Vector2(0.65, 0.65),
+      roughnessMap: texLib.road.roughnessMap,
+      roughness: 0.85,
       metalness: 0.14,
     });
-    const road = new THREE.Mesh(new THREE.PlaneGeometry(7.8, 175), roadMat);
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(8.1, 175), roadMat);
     road.rotation.x = -Math.PI / 2;
     road.position.set(0, 0, -68);
     road.receiveShadow = true;
+    road.matrixAutoUpdate = false;
+    road.updateMatrix();
     scene.add(road);
 
-    const curbGeo = new THREE.BoxGeometry(0.38, 0.22, 175);
-    const curbMat = new THREE.MeshStandardMaterial({ color: 0x2b2d36, roughness: 0.65, metalness: 0.2 });
+    // Textured Concrete Curbs (repeat 22 -> UV tile = 175 / 22 = 7.9545m)
+    // Rotate +X and -X side-face UVs 90deg so curb seams run along Z on every visible face
+    const curbGeo = new THREE.BoxGeometry(0.42, 0.24, 175);
+    const curbUv = curbGeo.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < 8; i++) {
+      const u = curbUv.getX(i);
+      const v = curbUv.getY(i);
+      curbUv.setXY(i, v, i < 4 ? u : 1 - u);
+    }
+    curbUv.needsUpdate = true;
+
+    const curbMat = new THREE.MeshStandardMaterial({
+      map: texLib.curb.map,
+      normalMap: texLib.curb.normalMap,
+      roughnessMap: texLib.curb.roughnessMap,
+      roughness: 0.82,
+      metalness: 0.12,
+    });
     const leftCurb = new THREE.Mesh(curbGeo, curbMat);
-    leftCurb.position.set(-4.08, 0.11, -68);
+    leftCurb.position.set(-4.26, 0.1, -68);
+    leftCurb.receiveShadow = true;
+    leftCurb.matrixAutoUpdate = false;
+    leftCurb.updateMatrix();
     const rightCurb = new THREE.Mesh(curbGeo, curbMat);
-    rightCurb.position.set(4.08, 0.11, -68);
+    rightCurb.position.set(4.26, 0.1, -68);
+    rightCurb.receiveShadow = true;
+    rightCurb.matrixAutoUpdate = false;
+    rightCurb.updateMatrix();
     scene.add(leftCurb, rightCurb);
 
-    // Animated Glowing Road Reflectors along curbs
+    // Sculpted Flanking Snowbanks cleanly outside curbs (repeat 28 -> UV tile = 175 / 28 = 6.25m)
+    const snowBankGeo = new THREE.CylinderGeometry(0.55, 0.55, 175, 10, 1, false);
+    snowBankGeo.rotateX(-Math.PI / 2);
+    const snowBankMat = new THREE.MeshStandardMaterial({
+      map: texLib.snowBank.map,
+      normalMap: texLib.snowBank.normalMap,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: texLib.snowBank.roughnessMap,
+      roughness: 0.94,
+      metalness: 0.02,
+    });
+    const leftSnowBank = new THREE.Mesh(snowBankGeo, snowBankMat);
+    leftSnowBank.scale.set(1.25, 0.34, 1);
+    leftSnowBank.position.set(-5.35, -0.02, -68);
+    leftSnowBank.receiveShadow = true;
+    leftSnowBank.matrixAutoUpdate = false;
+    leftSnowBank.updateMatrix();
+
+    const rightSnowBank = new THREE.Mesh(snowBankGeo, snowBankMat);
+    rightSnowBank.scale.set(1.25, 0.34, 1);
+    rightSnowBank.position.set(5.35, -0.02, -68);
+    rightSnowBank.receiveShadow = true;
+    rightSnowBank.matrixAutoUpdate = false;
+    rightSnowBank.updateMatrix();
+    scene.add(leftSnowBank, rightSnowBank);
+
+    // Glowing Road Reflectors along curbs (direct Z translation without per-frame matrix decompose)
     const reflectorGeo = new THREE.BoxGeometry(0.14, 0.08, 0.36);
-    const reflectorMat = new THREE.MeshBasicMaterial({ color: 0xf5f5f7 });
+    const reflectorMat = new THREE.MeshBasicMaterial({ color: 0xffe8a3 });
     const reflectorCount = 44;
     const reflectors = new THREE.InstancedMesh(reflectorGeo, reflectorMat, reflectorCount);
-    const reflDummy = new THREE.Object3D();
+    const reflectorX = new Float32Array(reflectorCount);
+    const reflectorZ = new Float32Array(reflectorCount);
+    const reflMatrix = new THREE.Matrix4();
     for (let i = 0; i < reflectorCount; i++) {
-      const side = i % 2 === 0 ? -3.96 : 3.96;
+      const side = i % 2 === 0 ? -4.12 : 4.12;
       const z = 4 - Math.floor(i / 2) * 6.5;
-      reflDummy.position.set(side, 0.23, z);
-      reflDummy.updateMatrix();
-      reflectors.setMatrixAt(i, reflDummy.matrix);
+      reflectorX[i] = side;
+      reflectorZ[i] = z;
+      reflMatrix.makeTranslation(side, 0.24, z);
+      reflectors.setMatrixAt(i, reflMatrix);
     }
     reflectors.frustumCulled = false;
     scene.add(reflectors);
 
-    // Roadside Scenery: Pine Trees, Streetlamps, Overhead Highway Arches, Distant Wind Turbines
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x2e2520, roughness: 0.9 });
-    const foliageMat = new THREE.MeshStandardMaterial({ color: 0x1b2622, roughness: 0.85 });
-    const snowMat = new THREE.MeshStandardMaterial({ color: 0xe6e9ef, roughness: 0.9 });
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x2c2e38, roughness: 0.45, metalness: 0.65 });
-    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe4b5 });
+    // Textured Roadside Environment Materials
+    const grassMat = new THREE.MeshStandardMaterial({
+      map: spriteTextures.grass,
+      transparent: true,
+      alphaTest: 0.36,
+      side: THREE.DoubleSide,
+      roughness: 0.88,
+      metalness: 0.02,
+    });
+    const bushMat = new THREE.MeshStandardMaterial({
+      map: spriteTextures.bush,
+      transparent: true,
+      alphaTest: 0.36,
+      side: THREE.DoubleSide,
+      roughness: 0.9,
+      metalness: 0.02,
+    });
+    const signMat = new THREE.MeshStandardMaterial({
+      map: spriteTextures.sign,
+      transparent: true,
+      alphaTest: 0.36,
+      side: THREE.DoubleSide,
+      roughness: 0.45,
+      metalness: 0.35,
+    });
+    const grassGeo = new THREE.PlaneGeometry(1.45, 1.3);
+    const bushGeo = new THREE.PlaneGeometry(1.85, 1.65);
+    const signGeo = new THREE.PlaneGeometry(1.75, 2.35);
+
+    const buildCrossGrass = (mat: THREE.Material, geo: THREE.PlaneGeometry, h: number) => {
+      const g = new THREE.Group();
+      const p1 = new THREE.Mesh(geo, mat);
+      p1.position.y = h * 0.46;
+      const p2 = new THREE.Mesh(geo, mat);
+      p2.position.y = h * 0.46;
+      p2.rotation.y = Math.PI * 0.38;
+      g.add(p1, p2);
+      return g;
+    };
+
+    const trunkMat = new THREE.MeshStandardMaterial({
+      map: texLib.bark.map,
+      normalMap: texLib.bark.normalMap,
+      roughnessMap: texLib.bark.roughnessMap,
+      roughness: 0.9,
+      metalness: 0.02,
+    });
+    const foliageMat = new THREE.MeshStandardMaterial({
+      map: texLib.pineNeedles.map,
+      normalMap: texLib.pineNeedles.normalMap,
+      roughnessMap: texLib.pineNeedles.roughnessMap,
+      roughness: 0.88,
+      metalness: 0.02,
+    });
+    const snowCapMat = new THREE.MeshStandardMaterial({
+      map: texLib.snowCap.map,
+      normalMap: texLib.snowCap.normalMap,
+      normalScale: new THREE.Vector2(1.05, 1.05),
+      roughnessMap: texLib.snowCap.roughnessMap,
+      roughness: 0.84,
+      metalness: 0.04,
+    });
+    const rockMat = new THREE.MeshStandardMaterial({
+      map: texLib.rock.map,
+      normalMap: texLib.rock.normalMap,
+      roughnessMap: texLib.rock.roughnessMap,
+      roughness: 0.88,
+      metalness: 0.06,
+    });
+    const poleMat = new THREE.MeshStandardMaterial({
+      map: texLib.steelPole.map,
+      normalMap: texLib.steelPole.normalMap,
+      roughnessMap: texLib.steelPole.roughnessMap,
+      roughness: 0.48,
+      metalness: 0.68,
+    });
+    const gantrySignMat = new THREE.MeshStandardMaterial({
+      map: texLib.gantrySign,
+      roughness: 0.35,
+      metalness: 0.25,
+    });
+    const concreteFootMat = new THREE.MeshStandardMaterial({
+      map: texLib.tallWallConcrete.map,
+      normalMap: texLib.tallWallConcrete.normalMap,
+      roughnessMap: texLib.tallWallConcrete.roughnessMap,
+      roughness: 0.9,
+      metalness: 0.05,
+    });
+    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe6b8 });
+    const lightPoolMat = new THREE.MeshBasicMaterial({
+      map: lightPoolTex,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
     const beaconMat = new THREE.MeshBasicMaterial({ color: 0xf472b6 });
+    const redBeaconMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+    const amberBeaconMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
 
     const roadsideProps: Array<{ mesh: THREE.Group; z: number; spacing: number }> = [];
+    const streetLampProps: Array<{ mesh: THREE.Group; side: number }> = [];
+
     for (let i = 0; i < 16; i++) {
       const z = -i * 9.5;
-      const leftTree = buildPineTree(trunkMat, foliageMat, snowMat);
-      leftTree.position.set(-6.5 - Math.random() * 4.5, 0, z);
-      const scaleL = 0.85 + Math.random() * 0.55;
-      leftTree.scale.setScalar(scaleL);
+      const leftTree = buildPineTree(trunkMat, foliageMat, snowCapMat, !isSoftwareGl);
+      leftTree.position.set(-7.6 - Math.random() * 5.0, 0, z);
+      leftTree.scale.setScalar(0.88 + Math.random() * 0.58);
       scene.add(leftTree);
       roadsideProps.push({ mesh: leftTree, z, spacing: 152 });
 
-      const rightTree = buildPineTree(trunkMat, foliageMat, snowMat);
-      rightTree.position.set(6.5 + Math.random() * 4.5, 0, z - 4);
-      const scaleR = 0.85 + Math.random() * 0.55;
-      rightTree.scale.setScalar(scaleR);
+      const rightTree = buildPineTree(trunkMat, foliageMat, snowCapMat, !isSoftwareGl);
+      rightTree.position.set(7.6 + Math.random() * 5.0, 0, z - 4);
+      rightTree.scale.setScalar(0.88 + Math.random() * 0.58);
       scene.add(rightTree);
       roadsideProps.push({ mesh: rightTree, z: z - 4, spacing: 152 });
 
+      // Snowy rock clusters along outer road shoulders
+      if (i % 2 === 1) {
+        const rockSide = i % 4 === 1 ? -1 : 1;
+        const rock = buildSnowyRock(rockMat, snowCapMat, i + 1);
+        rock.position.set(rockSide * (6.2 + Math.random() * 2.5), 0, z - 2.6);
+        rock.scale.setScalar(0.75 + Math.random() * 0.55);
+        scene.add(rock);
+        roadsideProps.push({ mesh: rock, z: z - 2.6, spacing: 152 });
+      }
+
+      // Crossed grass & steppe bushes
+      const grassL = buildCrossGrass(
+        i % 3 === 0 ? bushMat : grassMat,
+        i % 3 === 0 ? bushGeo : grassGeo,
+        i % 3 === 0 ? 1.65 : 1.3
+      );
+      grassL.position.set(-5.2 - Math.random() * 2.2, -0.02, z - 2.2);
+      grassL.scale.setScalar(0.85 + Math.random() * 0.45);
+      scene.add(grassL);
+      roadsideProps.push({ mesh: grassL, z: z - 2.2, spacing: 152 });
+
+      const grassR = buildCrossGrass(
+        i % 3 === 1 ? bushMat : grassMat,
+        i % 3 === 1 ? bushGeo : grassGeo,
+        i % 3 === 1 ? 1.65 : 1.3
+      );
+      grassR.position.set(5.2 + Math.random() * 2.2, -0.02, z - 5.4);
+      grassR.scale.setScalar(0.85 + Math.random() * 0.45);
+      scene.add(grassR);
+      roadsideProps.push({ mesh: grassR, z: z - 5.4, spacing: 152 });
+
+      if (i % 3 === 0) {
+        const signGroup = new THREE.Group();
+        const signMesh = new THREE.Mesh(signGeo, signMat);
+        signMesh.position.y = 1.15;
+        signGroup.add(signMesh);
+        const signSide = i % 6 === 0 ? -4.75 : 4.75;
+        signGroup.position.set(signSide, 0, z - 1.2);
+        scene.add(signGroup);
+        roadsideProps.push({ mesh: signGroup, z: z - 1.2, spacing: 152 });
+      }
+
       if (i % 2 === 0) {
-        const side = i % 4 === 0 ? -4.7 : 4.7;
-        const lamp = buildStreetLamp(poleMat, bulbMat, side);
+        const side = i % 4 === 0 ? -4.9 : 4.9;
+        const lamp = buildStreetLamp(poleMat, bulbMat, lightPoolMat, side);
         lamp.position.set(side, 0, z);
         scene.add(lamp);
         roadsideProps.push({ mesh: lamp, z, spacing: 152 });
+        streetLampProps.push({ mesh: lamp, side });
       }
     }
 
+    // Textured Overhead Highway Gantries
     const arches: THREE.Group[] = [];
     for (let i = 0; i < 3; i++) {
-      const arch = buildOverheadArch(poleMat, beaconMat);
+      const arch = buildOverheadArch(poleMat, gantrySignMat, beaconMat);
       arch.position.set(0, 0, -28 - i * 48);
       scene.add(arch);
       arches.push(arch);
     }
 
-    // Distant rotating wind turbine silhouettes
-    const turbines: Array<{ rotor: THREE.Group }> = [];
-    [-18, 20].forEach((tx, idx) => {
-      const tg = new THREE.Group();
-      tg.position.set(tx, 0, -68 - idx * 14);
-      const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.36, 14, 8), poleMat);
-      tower.position.y = 7;
-      const rotor = new THREE.Group();
-      rotor.position.set(0, 14, 0.35);
-      for (let b = 0; b < 3; b++) {
-        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.24, 4.6, 0.06), snowMat);
-        blade.position.y = 2.3;
-        const pivot = new THREE.Group();
-        pivot.rotation.z = (b * Math.PI * 2) / 3;
-        pivot.add(blade);
-        rotor.add(pivot);
-      }
-      tg.add(tower, rotor);
-      scene.add(tg);
-      turbines.push({ rotor });
-    });
+    // Detailed Textured Wind Turbines on snowy background hills
+    const turbines: Array<{ rotor: THREE.Group; speedMult: number }> = [];
+    const turbinePlacements = [
+      { x: -19, z: -64, scale: 1.05, speedMult: 1.0 },
+      { x: 21, z: -74, scale: 1.15, speedMult: 0.88 },
+      { x: -28, z: -94, scale: 1.22, speedMult: 1.12 },
+      { x: 30, z: -102, scale: 1.0, speedMult: 0.94 },
+    ];
+    for (const tp of turbinePlacements) {
+      const tb = buildWindTurbine(texLib, redBeaconMat);
+      tb.group.position.set(tp.x, -0.04, tp.z);
+      tb.group.scale.setScalar(tp.scale);
+      tb.group.rotation.y = tp.x > 0 ? -0.18 : 0.18;
+      scene.add(tb.group);
+      turbines.push({ rotor: tb.rotor, speedMult: tp.speedMult });
+    }
 
-    // Atmospheric Falling 3D Snow / Speed Motes
-    const moteCount = 160;
+    // Atmospheric Falling 3D Snowflakes
+    const moteCount = 190;
     const motePos = new Float32Array(moteCount * 3);
     for (let i = 0; i < moteCount; i++) {
-      motePos[i * 3] = (Math.random() - 0.5) * 26;
+      motePos[i * 3] = (Math.random() - 0.5) * 28;
       motePos[i * 3 + 1] = 0.5 + Math.random() * 11;
-      motePos[i * 3 + 2] = -Math.random() * 75;
+      motePos[i * 3 + 2] = -Math.random() * 78;
     }
     const moteGeo = new THREE.BufferGeometry();
     moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
     const motes = new THREE.Points(
       moteGeo,
-      new THREE.PointsMaterial({ color: 0xf5f5f7, size: 0.12, transparent: true, opacity: 0.65 })
+      new THREE.PointsMaterial({ color: 0xf5f9ff, size: 0.13, transparent: true, opacity: 0.72 })
     );
     scene.add(motes);
+
+    // Shared Contact Shadow Geometry & Material
+    const contactShadowGeo = new THREE.CircleGeometry(0.68, 16);
+    contactShadowGeo.rotateX(-Math.PI / 2);
+    const contactShadowMat = new THREE.MeshBasicMaterial({
+      color: 0x05070c,
+      transparent: true,
+      opacity: 0.46,
+      depthWrite: false,
+    });
 
     // Jerboa Hero
     const jerboa = buildJerboaMesh();
     scene.add(jerboa.group);
 
-    // Dust Burst Particles on jump/landing
+    // Human Rival Intro Runner (procedural 3D runner immediately + optional FBX model/animations from /public/models/rival/)
+    const rivalContainer = new THREE.Group();
+    rivalContainer.position.set(-1.35, 0, 1.85);
+    rivalContainer.rotation.y = Math.PI;
+    scene.add(rivalContainer);
+
+    const proceduralRival = buildRivalHumanMesh(contactShadowGeo, contactShadowMat, !isSoftwareGl);
+    rivalContainer.add(proceduralRival.group);
+
+    // Soft front portrait light so the rival's face, eyes & expression read clearly at dusk
+    const rivalFaceLight = new THREE.PointLight(0xfff1de, 5.5, 6.5, 1.35);
+    rivalFaceLight.position.set(-1.35, 2.05, 3.2);
+    scene.add(rivalFaceLight);
+
+    let fbxRival: LoadedFbxRival | null = null;
+    let activeFbxRole: RivalAnimRole | null = null;
+
+    const setFbxAnimRole = (role: RivalAnimRole, timeScale = 1) => {
+      if (!fbxRival) return;
+      const targetAction =
+        fbxRival.actions[role] ??
+        (role === 'backward' ? fbxRival.actions.taunt ?? fbxRival.actions.run : fbxRival.actions.run);
+      if (!targetAction) return;
+
+      const resolvedScale =
+        role === 'backward' && !fbxRival.hasBackwardClip && targetAction === fbxRival.actions.run
+          ? -Math.abs(timeScale)
+          : timeScale;
+
+      targetAction.setEffectiveTimeScale(resolvedScale);
+      if (activeFbxRole === role && targetAction.isRunning()) return;
+
+      const prevAction = activeFbxRole ? fbxRival.actions[activeFbxRole] : undefined;
+      targetAction.reset().setEffectiveWeight(1).play();
+      if (prevAction && prevAction !== targetAction) {
+        prevAction.crossFadeTo(targetAction, 0.22, false);
+      }
+      activeFbxRole = role;
+    };
+
+    void tryLoadRivalFbx(!isSoftwareGl).then((loaded) => {
+      if (!loaded) return;
+      if (cancelled) {
+        loaded.dispose();
+        return;
+      }
+      fbxRival = loaded;
+      proceduralRival.group.visible = false;
+      rivalContainer.add(loaded.root);
+      activeFbxRole = null;
+      setFbxAnimRole('run', 1.25);
+    });
+
+    // Zero-allocation Snow Dust Burst Particles (kept visible during renderer.compile to avoid shader hitch)
     const dustCount = 18;
     const dustPos = new Float32Array(dustCount * 3);
-    const dustVel: Array<{ vx: number; vy: number; vz: number }> = Array.from({ length: dustCount }, () => ({
-      vx: 0,
-      vy: 0,
-      vz: 0,
-    }));
+    const dustVx = new Float32Array(dustCount);
+    const dustVy = new Float32Array(dustCount);
+    const dustVz = new Float32Array(dustCount);
     const dustGeo = new THREE.BufferGeometry();
     dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-    const dustMat = new THREE.PointsMaterial({ color: 0xf5f5f7, size: 0.16, transparent: true, opacity: 0 });
+    const dustMat = new THREE.PointsMaterial({ color: 0xf5f9ff, size: 0.18, transparent: true, opacity: 0.001 });
     const dustPoints = new THREE.Points(dustGeo, dustMat);
+    dustPoints.frustumCulled = false;
     scene.add(dustPoints);
     let dustLife = 0;
 
-    const triggerDustBurst = (x: number) => {
+    const triggerDustBurst = (x: number, z = 0, y = 0.12) => {
       dustLife = 0.45;
       dustMat.opacity = 0.85;
+      dustPoints.visible = true;
       for (let i = 0; i < dustCount; i++) {
-        dustPos[i * 3] = x + (Math.random() - 0.5) * 0.4;
-        dustPos[i * 3 + 1] = 0.12;
-        dustPos[i * 3 + 2] = (Math.random() - 0.5) * 0.4;
-        dustVel[i] = {
-          vx: (Math.random() - 0.5) * 3.2,
-          vy: 1.2 + Math.random() * 2.2,
-          vz: 1.5 + Math.random() * 2.5,
-        };
+        dustPos[i * 3] = x + (Math.random() - 0.5) * 0.55;
+        dustPos[i * 3 + 1] = y + Math.random() * 0.25;
+        dustPos[i * 3 + 2] = z + (Math.random() - 0.5) * 0.55;
+        dustVx[i] = (Math.random() - 0.5) * 4.2;
+        dustVy[i] = 1.4 + Math.random() * 2.6;
+        dustVz[i] = 1.0 + Math.random() * 2.5;
       }
       dustGeo.attributes.position.needsUpdate = true;
     };
 
-    // Obstacles & Coins pools
-    const hazardTex = createHazardTexture(maxAniso);
-    const barrierGeo = new THREE.BoxGeometry(1.52, 1.05, 0.72);
-    const barrierMat = new THREE.MeshStandardMaterial({
-      map: hazardTex,
-      roughness: 0.4,
-      metalness: 0.25,
+    // Instanced 3D Wood Splinters & Debris Pools (36 splinters in just 3 draw calls, pre-warmed at init)
+    const splinterBarkMat = new THREE.MeshStandardMaterial({
+      map: texLib.bark.map,
+      normalMap: texLib.bark.normalMap,
+      roughness: 0.9,
+      metalness: 0.03,
     });
-    const crateGeo = new THREE.BoxGeometry(1.42, 1.18, 1.32);
-    const crateMat = new THREE.MeshStandardMaterial({ color: 0x262832, roughness: 0.42, metalness: 0.35 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f7, roughness: 0.3, metalness: 0.2 });
+    const splinterCoreMat = new THREE.MeshStandardMaterial({
+      map: texLib.woodRing.map,
+      normalMap: texLib.woodRing.normalMap,
+      roughness: 0.82,
+      metalness: 0.04,
+    });
+    const splinterIronMat = new THREE.MeshStandardMaterial({
+      map: texLib.steelPole.map,
+      roughness: 0.5,
+      metalness: 0.72,
+      color: 0x8b6a58,
+    });
+    const splinterLongGeo = new THREE.BoxGeometry(0.11, 0.07, 0.52);
+    const splinterWedgeGeo = new THREE.ConeGeometry(0.1, 0.44, 5);
+    const splinterIronGeo = new THREE.BoxGeometry(0.16, 0.04, 0.24);
 
-    const coinGeo = new THREE.CylinderGeometry(0.44, 0.44, 0.11, 22);
+    const BARK_SPLINTER_CAP = 14;
+    const CORE_SPLINTER_CAP = 14;
+    const IRON_SPLINTER_CAP = 8;
+    const TOTAL_SPLINTERS = BARK_SPLINTER_CAP + CORE_SPLINTER_CAP + IRON_SPLINTER_CAP;
+
+    const splinterBarkInst = new THREE.InstancedMesh(splinterLongGeo, splinterBarkMat, BARK_SPLINTER_CAP);
+    const splinterCoreInst = new THREE.InstancedMesh(splinterWedgeGeo, splinterCoreMat, CORE_SPLINTER_CAP);
+    const splinterIronInst = new THREE.InstancedMesh(splinterIronGeo, splinterIronMat, IRON_SPLINTER_CAP);
+    const splinterInstMeshes = [splinterBarkInst, splinterCoreInst, splinterIronInst] as const;
+    const splinterInstCaps = [BARK_SPLINTER_CAP, CORE_SPLINTER_CAP, IRON_SPLINTER_CAP] as const;
+
+    const _spMatrix = new THREE.Matrix4();
+    const _spPos = new THREE.Vector3();
+    const _spQuat = new THREE.Quaternion();
+    const _spEuler = new THREE.Euler();
+    const _spScale = new THREE.Vector3();
+
+    _spMatrix.makeScale(0.0001, 0.0001, 0.0001);
+    for (let k = 0; k < 3; k++) {
+      const inst = splinterInstMeshes[k];
+      inst.frustumCulled = false;
+      inst.castShadow = !isSoftwareGl && !isCompactMobile;
+      for (let j = 0; j < splinterInstCaps[k]; j++) {
+        inst.setMatrixAt(j, _spMatrix);
+      }
+      inst.count = splinterInstCaps[k];
+      inst.visible = true;
+      inst.instanceMatrix.needsUpdate = true;
+      scene.add(inst);
+    }
+
+    const spActive = new Uint8Array(TOTAL_SPLINTERS);
+    const spKind = new Uint8Array(TOTAL_SPLINTERS);
+    const spX = new Float32Array(TOTAL_SPLINTERS);
+    const spY = new Float32Array(TOTAL_SPLINTERS);
+    const spZ = new Float32Array(TOTAL_SPLINTERS);
+    const spVx = new Float32Array(TOTAL_SPLINTERS);
+    const spVy = new Float32Array(TOTAL_SPLINTERS);
+    const spVz = new Float32Array(TOTAL_SPLINTERS);
+    const spRotX = new Float32Array(TOTAL_SPLINTERS);
+    const spRotY = new Float32Array(TOTAL_SPLINTERS);
+    const spRotZ = new Float32Array(TOTAL_SPLINTERS);
+    const spSpinX = new Float32Array(TOTAL_SPLINTERS);
+    const spSpinY = new Float32Array(TOTAL_SPLINTERS);
+    const spSpinZ = new Float32Array(TOTAL_SPLINTERS);
+    const spBaseScale = new Float32Array(TOTAL_SPLINTERS);
+    const spLife = new Float32Array(TOTAL_SPLINTERS);
+
+    for (let i = 0; i < TOTAL_SPLINTERS; i++) {
+      spKind[i] = i < BARK_SPLINTER_CAP ? 0 : i < BARK_SPLINTER_CAP + CORE_SPLINTER_CAP ? 1 : 2;
+    }
+    let activeSplinters = 0;
+
+    const resetSplinterPool = (hideForRuntime: boolean) => {
+      spActive.fill(0);
+      activeSplinters = 0;
+      if (hideForRuntime) {
+        for (const inst of splinterInstMeshes) {
+          inst.count = 0;
+          inst.visible = false;
+        }
+      }
+    };
+
+    const triggerSplinterBurst = (x: number, z: number, count: number, bounceBack: boolean) => {
+      let spawned = 0;
+      for (let i = 0; i < TOTAL_SPLINTERS; i++) {
+        if (spActive[i]) continue;
+        spActive[i] = 1;
+        activeSplinters++;
+        spLife[i] = 1.15 + Math.random() * 0.45;
+        spX[i] = x + (Math.random() - 0.5) * 0.85;
+        spY[i] = 0.28 + Math.random() * 0.55;
+        spZ[i] = z + (Math.random() - 0.5) * 0.35;
+        spRotX[i] = Math.random() * Math.PI;
+        spRotY[i] = Math.random() * Math.PI;
+        spRotZ[i] = Math.random() * Math.PI;
+        spBaseScale[i] = 0.75 + Math.random() * 0.75;
+        spVx[i] = (Math.random() - 0.5) * 13.5;
+        spVy[i] = 4.2 + Math.random() * 6.8;
+        spVz[i] = bounceBack ? -5.5 + Math.random() * 6.5 : -2.0 + Math.random() * 7.5;
+        spSpinX[i] = (Math.random() - 0.5) * 18;
+        spSpinY[i] = (Math.random() - 0.5) * 18;
+        spSpinZ[i] = (Math.random() - 0.5) * 18;
+        spawned++;
+        if (spawned >= count) break;
+      }
+      triggerDustBurst(x, z, 0.42);
+    };
+
+    // Obstacle & Collectible Materials (all obstacles are 100% synchronous 3D PBR meshes)
+    const coinGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.11, 28);
     coinGeo.rotateX(Math.PI / 2);
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xf5c451, roughness: 0.16, metalness: 0.92 });
-    const gemGeo = new THREE.OctahedronGeometry(0.42, 0);
-    const pinkBonusMat = new THREE.MeshStandardMaterial({
-      color: 0xf472b6,
-      roughness: 0.2,
-      metalness: 0.45,
-      emissive: 0x5c1439,
-      emissiveIntensity: 0.6,
+    const coinFaceMat = new THREE.MeshStandardMaterial({
+      map: texLib.coinFace.map,
+      normalMap: texLib.coinFace.normalMap,
+      normalScale: new THREE.Vector2(1.2, 1.2),
+      roughnessMap: texLib.coinFace.roughnessMap,
+      roughness: 0.28,
+      metalness: 0.92,
+      envMapIntensity: 1.35,
     });
+    const coinRimMat = new THREE.MeshStandardMaterial({
+      map: texLib.coinRim.map,
+      normalMap: texLib.coinRim.normalMap,
+      normalScale: new THREE.Vector2(1.3, 1.3),
+      roughnessMap: texLib.coinRim.roughnessMap,
+      roughness: 0.26,
+      metalness: 0.92,
+      envMapIntensity: 1.35,
+    });
+    const coinMaterials = [coinRimMat, coinFaceMat, coinFaceMat];
+
+    const gemGeo = new THREE.OctahedronGeometry(0.42, 0);
+    gemGeo.scale(0.92, 1.26, 0.92);
+    const pinkBonusMat = new THREE.MeshStandardMaterial({
+      map: texLib.crystal.map,
+      normalMap: texLib.crystal.normalMap,
+      normalScale: new THREE.Vector2(1.35, 1.35),
+      roughnessMap: texLib.crystal.roughnessMap,
+      roughness: 0.18,
+      metalness: 0.38,
+      emissiveMap: texLib.crystal.map,
+      emissive: new THREE.Color(0xf472b6),
+      emissiveIntensity: 0.42,
+      envMapIntensity: 1.45,
+    });
+
+    type ObstacleStyle =
+      | 'barrier'
+      | 'rolling_log'
+      | 'container'
+      | 'tall_wall'
+      | 'parcel'
+      | 'cone';
 
     interface Entity {
       mesh: THREE.Group;
+      shadowMesh?: THREE.Object3D;
       lane: number;
       z: number;
       kind: 'obstacle' | 'coin' | 'pink';
+      style?: ObstacleStyle;
+      unjumpable?: boolean;
+      hitHeight: number;
+      halfZ: number;
+      rollPivot?: THREE.Group;
+      rollExtraSpeed?: number;
+      rollingStarted?: boolean;
+      bounceY?: number;
+      bounceVy?: number;
+      shakeTimer?: number;
+      knocked?: {
+        vx: number;
+        vy: number;
+        vz: number;
+        rx: number;
+        ry: number;
+        rz: number;
+        timer: number;
+      };
       active: boolean;
     }
 
     const entities: Entity[] = [];
-    const spawnPool = () => {
+
+    const isWeakObstacle = (style?: ObstacleStyle): boolean =>
+      style === 'cone' || style === 'parcel' || style === 'barrier';
+
+    const isStrongObstacle = (style?: ObstacleStyle): boolean =>
+      style === 'container' || style === 'tall_wall';
+
+    const obstacleCycle: ObstacleStyle[] = [
+      'barrier',
+      'rolling_log',
+      'container',
+      'parcel',
+      'tall_wall',
+      'cone',
+      'rolling_log',
+      'container',
+    ];
+
+    const pickFairLane = (
+      targetZ: number,
+      preferDiffFromLane?: number,
+      avoidUnjumpableTrap?: boolean,
+      isRollingLog?: boolean
+    ): number => {
+      const blockedByUnjumpable = avoidUnjumpableTrap
+        ? new Set(
+            entities
+              .filter(
+                (o) =>
+                  o.active &&
+                  o.kind === 'obstacle' &&
+                  o.unjumpable &&
+                  Math.abs(o.z - targetZ) < 11.5
+              )
+              .map((o) => o.lane)
+          )
+        : new Set<number>();
+
+      const candidates = LANES.filter((ln) => {
+        if (preferDiffFromLane !== undefined && ln === preferDiffFromLane) return false;
+        if (avoidUnjumpableTrap && blockedByUnjumpable.size >= 2 && !blockedByUnjumpable.has(ln)) {
+          return false;
+        }
+        return !entities.some((o) => {
+          if (!o.active || o.lane !== ln) return false;
+          return Math.abs(o.z - targetZ) < (isRollingLog ? 9.5 : 8.5);
+        });
+      });
+      if (candidates.length > 0) {
+        if (isRollingLog) {
+          // Prefer lanes with another obstacle ahead in visible range once log starts rolling
+          const actionLane = candidates.find((ln) =>
+            entities.some(
+              (o) =>
+                o.active &&
+                o.kind === 'obstacle' &&
+                o.style !== 'rolling_log' &&
+                o.lane === ln &&
+                o.z > targetZ + 8.5 &&
+                o.z < targetZ + 19.5
+            )
+          );
+          if (actionLane !== undefined && Math.random() < 0.72) return actionLane;
+        }
+        return candidates[Math.floor(Math.random() * candidates.length)];
+      }
+      return Math.floor(Math.random() * 3);
+    };
+
+    const spawnPool = (hideEffects = true) => {
       for (const e of entities) scene.remove(e.mesh);
       entities.length = 0;
+      resetSplinterPool(hideEffects);
 
-      for (let i = 0; i < 14; i++) {
+      let obstacleSeq = 0;
+      let lastObsLane = -1;
+      let containerVariant = 0;
+
+      const scriptedIntroCoinLanes = [0, 2, 0, 2, 1];
+      const scriptedIntroObsLanes = [0, 2, 0, 2, 0, 2];
+
+      for (let i = 0; i < 16; i++) {
         const isCoin = i % 2 === 1;
-        const isPink = i === 11;
-        const group = new THREE.Group();
+        const isPink = i === 13;
+        const z = -30 - i * 10.5;
 
-        if (isPink) {
-          const gem = new THREE.Mesh(gemGeo, pinkBonusMat);
-          gem.position.y = 0.82;
-          gem.castShadow = !isSoftwareGl;
-          group.add(gem);
-        } else if (isCoin) {
-          const coin = new THREE.Mesh(coinGeo, goldMat);
-          coin.position.y = 0.74;
-          coin.castShadow = !isSoftwareGl;
-          group.add(coin);
-        } else if (i % 4 === 0) {
-          const barrier = new THREE.Mesh(barrierGeo, barrierMat);
-          barrier.position.y = 0.54;
-          barrier.castShadow = !isSoftwareGl;
-          const postL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.2, 0.14), trimMat);
-          postL.position.set(-0.7, 0.6, 0);
-          const postR = postL.clone();
-          postR.position.x = 0.7;
-          group.add(barrier, postL, postR);
+        if (isPink || isCoin) {
+          const group = new THREE.Group();
+          if (isPink) {
+            const gem = new THREE.Mesh(gemGeo, pinkBonusMat);
+            gem.position.y = 0.86;
+            gem.castShadow = !isSoftwareGl;
+            group.add(gem);
+          } else {
+            const coin = new THREE.Mesh(coinGeo, coinMaterials);
+            coin.position.y = 0.76;
+            coin.castShadow = !isSoftwareGl;
+            group.add(coin);
+          }
+          const coinIdx = Math.floor(i / 2);
+          const lane =
+            i < 10 ? scriptedIntroCoinLanes[coinIdx % scriptedIntroCoinLanes.length] : pickFairLane(z);
+          group.position.set(LANE_X[lane], 0, z);
+          scene.add(group);
+          entities.push({
+            mesh: group,
+            lane,
+            z,
+            kind: isPink ? 'pink' : 'coin',
+            hitHeight: 1.38,
+            halfZ: 0.65,
+            active: true,
+          });
         } else {
-          const box = new THREE.Mesh(crateGeo, crateMat);
-          box.position.y = 0.59;
-          box.castShadow = !isSoftwareGl;
-          const trim = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.14, 1.36), trimMat);
-          trim.position.y = 0.96;
-          group.add(box, trim);
-        }
+          const style = obstacleCycle[obstacleSeq % obstacleCycle.length];
+          obstacleSeq++;
 
-        const lane = Math.floor(Math.random() * 3);
-        const z = -24 - i * 10.5;
-        group.position.set(LANE_X[lane], 0, z);
-        scene.add(group);
-        entities.push({
-          mesh: group,
-          lane,
-          z,
-          kind: isPink ? 'pink' : isCoin ? 'coin' : 'obstacle',
-          active: true,
-        });
+          let group: THREE.Group;
+          let unjumpable = false;
+          let hitHeight = 0.94;
+          let halfZ = 0.52;
+          let rollPivot: THREE.Group | undefined;
+          let rollExtraSpeed = 0;
+
+          if (style === 'barrier') {
+            group = buildBarrierObstacle(
+              texLib,
+              contactShadowGeo,
+              contactShadowMat,
+              poleMat,
+              concreteFootMat,
+              snowCapMat,
+              amberBeaconMat,
+              !isSoftwareGl
+            );
+            hitHeight = 0.94;
+            halfZ = 0.42;
+          } else if (style === 'rolling_log') {
+            const built = buildRollingLogObstacle(
+              texLib,
+              contactShadowGeo,
+              contactShadowMat,
+              !isSoftwareGl
+            );
+            group = built.group;
+            rollPivot = built.rollPivot;
+            rollExtraSpeed = 6.8;
+            hitHeight = 0.98;
+            halfZ = 0.52;
+          } else if (style === 'container') {
+            group = buildShippingContainerObstacle(
+              texLib,
+              containerVariant++,
+              contactShadowGeo,
+              contactShadowMat,
+              snowCapMat,
+              redBeaconMat,
+              !isSoftwareGl
+            );
+            unjumpable = true;
+            hitHeight = 3.15;
+            halfZ = 1.92;
+          } else if (style === 'tall_wall') {
+            group = buildTallWallObstacle(
+              texLib,
+              contactShadowGeo,
+              contactShadowMat,
+              poleMat,
+              snowCapMat,
+              redBeaconMat,
+              !isSoftwareGl
+            );
+            unjumpable = true;
+            hitHeight = 3.1;
+            halfZ = 0.48;
+          } else if (style === 'parcel') {
+            group = buildParcelCrateObstacle(
+              texLib,
+              contactShadowGeo,
+              contactShadowMat,
+              snowCapMat,
+              !isSoftwareGl
+            );
+            hitHeight = 0.94;
+            halfZ = 0.56;
+          } else {
+            group = buildTrafficConeObstacle(
+              texLib,
+              contactShadowGeo,
+              contactShadowMat,
+              snowCapMat,
+              !isSoftwareGl
+            );
+            hitHeight = 0.92;
+            halfZ = 0.38;
+          }
+
+          const obsIdx = obstacleSeq - 1;
+          const lane =
+            i <= 10
+              ? scriptedIntroObsLanes[obsIdx % scriptedIntroObsLanes.length]
+              : pickFairLane(
+                  z,
+                  unjumpable ? lastObsLane : undefined,
+                  unjumpable,
+                  style === 'rolling_log'
+                );
+          lastObsLane = lane;
+
+          group.position.set(LANE_X[lane], 0, z);
+          scene.add(group);
+          entities.push({
+            mesh: group,
+            shadowMesh: group.getObjectByName('contact_shadow') ?? undefined,
+            lane,
+            z,
+            kind: 'obstacle',
+            style,
+            unjumpable,
+            hitHeight,
+            halfZ,
+            rollPivot,
+            rollExtraSpeed,
+            rollingStarted: false,
+            active: true,
+          });
+        }
       }
     };
-    spawnPool();
+    spawnPool(false);
 
     if (!isSoftwareGl) {
       try {
@@ -825,6 +1207,9 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
         // Proceed
       }
     }
+    resetSplinterPool(true);
+    dustPoints.visible = false;
+    dustMat.opacity = 0;
 
     let touchStartX = 0;
     let touchStartY = 0;
@@ -883,6 +1268,14 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
     let frameId = 0;
     let cancelled = false;
 
+    // Rival Intro Choreography State
+    let rivalTimer = 0;
+    let rivalActive = true;
+    let rivalX = -1.35;
+    let rivalZ = 1.85;
+    let rivalBurstDone = false;
+    const _rivalHeadProj = new THREE.Vector3();
+
     const afterDraw = (cb: () => void) => {
       const gl = renderer.getContext() as WebGL2RenderingContext | null;
       if (!gl || typeof gl.fenceSync !== 'function') {
@@ -911,12 +1304,21 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
       lastTs = now;
       elapsed += dt;
 
-      // Sky & turbine ambient animations always keep world alive
+      // Live atmospheric fog strength (never below baseline minimum)
+      const fogBounds = getFogBounds(fogStrengthRef.current);
+      sceneFog.near = fogBounds.near;
+      sceneFog.far = fogBounds.far;
+
+      // Sky, turbines & beacons ambient animations
       skyMat.uniforms.uTime.value = elapsed;
       stars.rotation.y += dt * 0.006;
       for (const tb of turbines) {
-        tb.rotor.rotation.z -= dt * 1.4;
+        tb.rotor.rotation.z -= dt * 1.45 * tb.speedMult;
       }
+      const redPulse = 0.52 + Math.sin(elapsed * 4.5) * 0.45;
+      redBeaconMat.color.setRGB(1.0, 0.14 + redPulse * 0.18, 0.12 + redPulse * 0.12);
+      const amberPulse = 0.5 + Math.cos(elapsed * 5.2) * 0.45;
+      amberBeaconMat.color.setRGB(1.0, 0.58 + amberPulse * 0.25, 0.08);
 
       if (controlsRef.current.restartFlag) {
         controlsRef.current.restartFlag = false;
@@ -927,49 +1329,94 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
         dead = false;
         jerboa.group.position.set(0, 0, 0);
         jerboa.group.rotation.set(0, 0, 0);
+        rivalTimer = 0;
+        rivalActive = true;
+        rivalX = -1.35;
+        rivalZ = 1.85;
+        rivalBurstDone = false;
+        rivalContainer.visible = true;
+        rivalContainer.position.set(rivalX, 0, rivalZ);
+        rivalContainer.rotation.set(0, Math.PI, 0);
+        rivalFaceLight.intensity = 5.5;
+        rivalFaceLight.position.set(rivalX, 2.05, rivalZ + 1.45);
+        activeFbxRole = null;
+        setFbxAnimRole('run', 1.25);
+        if (speechBubbleRef.current) {
+          speechBubbleRef.current.style.display = 'none';
+        }
         spawnPool();
       }
 
       if (!dead) {
-        speed = Math.min(35, speed + dt * 0.42);
+        speed = Math.min(32, speed + dt * 0.2);
         distAcc += speed * dt;
         animPhase += dt * (speed * 0.85);
 
-        // Scroll road texture
-        roadTex.offset.y -= (speed * dt) / 12.5;
+        // Scroll road, snow terrain, curbs & flanking snowbanks in world-unit sync
+        scrollPBRSetY(texLib.road, (speed * dt) / 12.5);
+        scrollPBRSetY(texLib.snow, (speed * dt) / 10.0);
+        scrollPBRSetY(texLib.curb, (speed * dt) / (175 / 22));
+        scrollPBRSetY(texLib.snowBank, (speed * dt) / 6.25);
 
-        // Scroll road reflectors
+        // Scroll road reflectors (direct matrix translation without per-frame decompose)
         for (let i = 0; i < reflectorCount; i++) {
-          reflectors.getMatrixAt(i, reflDummy.matrix);
-          reflDummy.matrix.decompose(reflDummy.position, reflDummy.quaternion, reflDummy.scale);
-          reflDummy.position.z += speed * dt;
-          if (reflDummy.position.z > 8) reflDummy.position.z -= 143;
-          reflDummy.updateMatrix();
-          reflectors.setMatrixAt(i, reflDummy.matrix);
+          let z = reflectorZ[i] + speed * dt;
+          if (z > 8) z -= 143;
+          reflectorZ[i] = z;
+          reflMatrix.elements[12] = reflectorX[i];
+          reflMatrix.elements[13] = 0.24;
+          reflMatrix.elements[14] = z;
+          reflectors.setMatrixAt(i, reflMatrix);
         }
         reflectors.instanceMatrix.needsUpdate = true;
 
-        // Scroll trees & streetlamps
+        // Scroll trees, rocks, bushes, signs & streetlamps
         for (const prop of roadsideProps) {
           prop.z += speed * dt;
           if (prop.z > 10) prop.z -= prop.spacing;
           prop.mesh.position.z = prop.z;
         }
 
+        // Snap the 2 warm PointLights to the 2 closest streetlamps near the player
+        let bestA: { z: number; x: number } | null = null;
+        let bestB: { z: number; x: number } | null = null;
+        let distA = Infinity;
+        let distB = Infinity;
+        for (const lp of streetLampProps) {
+          const d = Math.abs(lp.mesh.position.z + 4);
+          if (d < distA) {
+            distB = distA;
+            bestB = bestA;
+            distA = d;
+            bestA = {
+              z: lp.mesh.position.z,
+              x: lp.mesh.position.x + (lp.side > 0 ? -1.3 : 1.3),
+            };
+          } else if (d < distB) {
+            distB = d;
+            bestB = {
+              z: lp.mesh.position.z,
+              x: lp.mesh.position.x + (lp.side > 0 ? -1.3 : 1.3),
+            };
+          }
+        }
+        if (bestA) lampPointLights[0].position.set(bestA.x, 4.9, bestA.z);
+        if (bestB) lampPointLights[1].position.set(bestB.x, 4.9, bestB.z);
+
         // Scroll overhead arches
         for (const arch of arches) {
           arch.position.z += speed * dt;
           if (arch.position.z > 10) arch.position.z -= 144;
         }
-        beaconMat.color.setHSL(0.91, 0.8, 0.55 + Math.sin(elapsed * 5) * 0.2);
+        beaconMat.color.setHSL(0.91, 0.85, 0.56 + Math.sin(elapsed * 5) * 0.22);
 
         // Atmospheric snow motes streaming past player
         const mp = moteGeo.attributes.position as THREE.BufferAttribute;
         for (let i = 0; i < moteCount; i++) {
-          let z = mp.getZ(i) + (speed * 1.15) * dt;
+          let z = mp.getZ(i) + speed * 1.15 * dt;
           let y = mp.getY(i) - 1.6 * dt;
           if (z > 6) {
-            z = -72 - Math.random() * 12;
+            z = -74 - Math.random() * 12;
             y = 1 + Math.random() * 10;
           }
           if (y < 0.2) y = 10;
@@ -989,6 +1436,7 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
           12,
           dt
         );
+        heroFillLight.position.x = jerboa.group.position.x * 0.6;
 
         // Jump arc & landing dust
         if (!controlsRef.current.onGround) {
@@ -1015,34 +1463,189 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
         jerboa.ears[0].rotation.x = -0.18 + Math.sin(animPhase) * 0.15;
         jerboa.ears[1].rotation.x = -0.18 + Math.cos(animPhase) * 0.15;
 
-        // Dust particle update
+        // Zero-allocation dust particle update
         if (dustLife > 0) {
           dustLife -= dt;
-          dustMat.opacity = Math.max(0, dustLife * 1.8);
-          for (let i = 0; i < dustCount; i++) {
-            dustPos[i * 3] += dustVel[i].vx * dt;
-            dustPos[i * 3 + 1] += dustVel[i].vy * dt;
-            dustPos[i * 3 + 2] += dustVel[i].vz * dt;
-            dustVel[i].vy -= 6 * dt;
+          if (dustLife <= 0) {
+            dustLife = 0;
+            dustPoints.visible = false;
+          } else {
+            dustMat.opacity = Math.max(0, dustLife * 1.8);
+            for (let i = 0; i < dustCount; i++) {
+              dustPos[i * 3] += dustVx[i] * dt;
+              dustPos[i * 3 + 1] += dustVy[i] * dt;
+              dustPos[i * 3 + 2] += dustVz[i] * dt;
+              dustVy[i] -= 6 * dt;
+            }
+            dustGeo.attributes.position.needsUpdate = true;
           }
-          dustGeo.attributes.position.needsUpdate = true;
         }
 
-        // Move & collide entities
-        for (const ent of entities) {
-          ent.z += speed * dt;
-          ent.mesh.position.z = ent.z;
-          if (ent.kind !== 'obstacle') {
-            ent.mesh.rotation.y += dt * 3.8;
-            ent.mesh.position.y = Math.sin(elapsed * 4 + ent.z * 0.3) * 0.12;
+        // Update flying 3D wood splinters via batched InstancedMeshes (zero per-frame GC allocations)
+        if (activeSplinters > 0) {
+          let barkCount = 0;
+          let coreCount = 0;
+          let ironCount = 0;
+          for (let i = 0; i < TOTAL_SPLINTERS; i++) {
+            if (!spActive[i]) continue;
+            spLife[i] -= dt;
+            spX[i] += spVx[i] * dt;
+            spY[i] += spVy[i] * dt;
+            spZ[i] += (speed + spVz[i]) * dt;
+            spVy[i] -= 21 * dt;
+            if (spY[i] < 0.06) {
+              spY[i] = 0.06;
+              spVy[i] = Math.abs(spVy[i]) * 0.36;
+              spVx[i] *= 0.72;
+              spVz[i] *= 0.72;
+            }
+            spRotX[i] += spSpinX[i] * dt;
+            spRotY[i] += spSpinY[i] * dt;
+            spRotZ[i] += spSpinZ[i] * dt;
+
+            if (spLife[i] <= 0 || spZ[i] > 10) {
+              spActive[i] = 0;
+              activeSplinters = Math.max(0, activeSplinters - 1);
+              continue;
+            }
+
+            const s = spBaseScale[i] * (spLife[i] < 0.25 ? Math.max(0.05, spLife[i] / 0.25) : 1);
+            _spPos.set(spX[i], spY[i], spZ[i]);
+            _spEuler.set(spRotX[i], spRotY[i], spRotZ[i]);
+            _spQuat.setFromEuler(_spEuler);
+            _spScale.set(s, s, s);
+            _spMatrix.compose(_spPos, _spQuat, _spScale);
+
+            const kind = spKind[i];
+            if (kind === 0) splinterBarkInst.setMatrixAt(barkCount++, _spMatrix);
+            else if (kind === 1) splinterCoreInst.setMatrixAt(coreCount++, _spMatrix);
+            else splinterIronInst.setMatrixAt(ironCount++, _spMatrix);
           }
 
-          if (ent.active && Math.abs(ent.z) < 0.95) {
+          splinterBarkInst.count = barkCount;
+          splinterBarkInst.visible = barkCount > 0;
+          if (barkCount > 0) splinterBarkInst.instanceMatrix.needsUpdate = true;
+
+          splinterCoreInst.count = coreCount;
+          splinterCoreInst.visible = coreCount > 0;
+          if (coreCount > 0) splinterCoreInst.instanceMatrix.needsUpdate = true;
+
+          splinterIronInst.count = ironCount;
+          splinterIronInst.visible = ironCount > 0;
+          if (ironCount > 0) splinterIronInst.instanceMatrix.needsUpdate = true;
+        }
+
+        // Visible field-of-view threshold for activating rolling logs (adapts to fog distance)
+        const logTriggerZ = Math.max(-52, 6 - sceneFog.far * 0.62);
+
+        // Move, roll, collide & smash/shatter entities
+        for (const ent of entities) {
+          if (ent.knocked) {
+            // Knocked weak obstacle flying/tumbling dramatically out of the lane
+            const k = ent.knocked;
+            k.timer += dt;
+            ent.mesh.position.x += k.vx * dt;
+            ent.mesh.position.y += k.vy * dt;
+            ent.z += (speed + k.vz) * dt;
+            ent.mesh.position.z = ent.z;
+            k.vy -= 20 * dt;
+            if (ent.mesh.position.y < 0.15) {
+              ent.mesh.position.y = 0.15;
+              k.vy = Math.abs(k.vy) * 0.38;
+              k.vx *= 0.78;
+            }
+            ent.mesh.rotation.x += k.rx * dt;
+            ent.mesh.rotation.y += k.ry * dt;
+            ent.mesh.rotation.z += k.rz * dt;
+            if (k.timer > 1.35) {
+              ent.mesh.visible = false;
+            }
+          } else {
+            let entAdvance = speed;
+
+            // Rolling log begins rolling ONLY once it enters the camera field of view
+            if (ent.active && ent.style === 'rolling_log' && ent.rollPivot) {
+              if (!ent.rollingStarted && ent.z >= logTriggerZ) {
+                ent.rollingStarted = true;
+                ent.bounceVy = 1.65;
+                triggerDustBurst(LANE_X[ent.lane], ent.z, 0.2);
+              }
+
+              if (ent.rollingStarted) {
+                const extra = ent.rollExtraSpeed ?? 6.8;
+                entAdvance = speed + extra;
+                ent.rollPivot.rotation.x += (extra / 0.5) * dt;
+
+                // Log vertical crush hop physics
+                if (ent.bounceVy !== undefined && (ent.bounceVy !== 0 || (ent.bounceY ?? 0) > 0)) {
+                  ent.bounceY = (ent.bounceY ?? 0) + ent.bounceVy * dt;
+                  ent.bounceVy -= 22 * dt;
+                  if (ent.bounceY <= 0) {
+                    ent.bounceY = 0;
+                    ent.bounceVy = 0;
+                  }
+                  ent.mesh.position.y = ent.bounceY;
+                }
+
+                // Check collisions against obstacles ahead in the same lane
+                for (const other of entities) {
+                  if (other === ent || !other.active || other.kind !== 'obstacle' || other.lane !== ent.lane) {
+                    continue;
+                  }
+                  if (other.z > ent.z && other.z - other.halfZ <= ent.z + ent.halfZ + 0.18) {
+                    if (isWeakObstacle(other.style)) {
+                      // Smash weak obstacle aside cleanly without stopping the rolling log!
+                      other.active = false;
+                      if (other.shadowMesh) other.shadowMesh.visible = false;
+                      const side = Math.random() > 0.5 ? 1 : -1;
+                      other.knocked = {
+                        vx: side * (5.8 + Math.random() * 4.2),
+                        vy: 6.4 + Math.random() * 3.0,
+                        vz: extra + 2.8 + Math.random() * 2.5,
+                        rx: (Math.random() - 0.5) * 10,
+                        ry: (Math.random() - 0.5) * 12,
+                        rz: -side * (6 + Math.random() * 6),
+                        timer: 0,
+                      };
+                      ent.bounceVy = 3.2;
+                      triggerSplinterBurst(LANE_X[ent.lane], other.z, 7, false);
+                    } else if (isStrongObstacle(other.style)) {
+                      // Shatter the rolling log into flying wood splinters against steel/concrete!
+                      ent.active = false;
+                      ent.mesh.visible = false;
+                      other.shakeTimer = 0.24;
+                      triggerSplinterBurst(LANE_X[ent.lane], other.z - other.halfZ, 22, true);
+                      break;
+                    }
+                  }
+                }
+              }
+            }
+
+            ent.z += entAdvance * dt;
+            ent.mesh.position.z = ent.z;
+
+            if (ent.shakeTimer && ent.shakeTimer > 0) {
+              ent.shakeTimer = Math.max(0, ent.shakeTimer - dt);
+              const amp = (ent.shakeTimer / 0.24) * 0.055;
+              ent.mesh.position.x = LANE_X[ent.lane] + Math.sin(elapsed * 75) * amp;
+              if (ent.shakeTimer === 0) ent.mesh.position.x = LANE_X[ent.lane];
+            }
+
+            if (ent.kind !== 'obstacle') {
+              ent.mesh.rotation.y += dt * 3.8;
+              ent.mesh.position.y = Math.sin(elapsed * 4 + ent.z * 0.3) * 0.12;
+            }
+          }
+
+          // Asymmetric jerboa torso Z-bounds [-0.42, +0.28] prevent hitting trailing air behind passed obstacles
+          const zOverlap = ent.z + ent.halfZ > -0.42 && ent.z - ent.halfZ < 0.28;
+          if (ent.active && zOverlap) {
             const dx = Math.abs(jerboa.group.position.x - LANE_X[ent.lane]);
             const dy = jerboa.group.position.y;
 
             if (ent.kind === 'obstacle') {
-              if (dx < 0.82 && dy < 0.92) {
+              if (dx < 0.78 && dy < ent.hitHeight) {
                 dead = true;
                 setGameOver(true);
                 const finalDist = Math.floor(distAcc);
@@ -1051,7 +1654,7 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
                 callbacksRef.current.onRunFinished(finalDist, coinAcc);
               }
             } else {
-              if (dx < 0.95 && dy < 1.38) {
+              if (dx < 0.95 && dy < ent.hitHeight) {
                 ent.active = false;
                 ent.mesh.visible = false;
                 if (ent.kind === 'pink') {
@@ -1068,20 +1671,185 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
             }
           }
 
-          if (ent.z > 8) {
-            const furthestZ = entities.reduce((min, o) => Math.min(min, o.z), -30);
-            ent.z = Math.min(-78, furthestZ - (8.5 + Math.random() * 5.5));
-            ent.lane = Math.floor(Math.random() * 3);
+          if (ent.z > 10) {
+            const furthestZ = entities.reduce((min, o) => Math.min(min, o.z), -34);
+            const spacingGap = ent.unjumpable ? 12.5 + Math.random() * 5.0 : 9.0 + Math.random() * 5.2;
+            ent.z = Math.min(-92, furthestZ - spacingGap);
+
+            const nextLane = pickFairLane(
+              ent.z,
+              undefined,
+              ent.unjumpable,
+              ent.style === 'rolling_log'
+            );
+            ent.lane = nextLane;
+            ent.knocked = undefined;
+            ent.shakeTimer = undefined;
+            ent.rollingStarted = false;
+            ent.bounceY = 0;
+            ent.bounceVy = 0;
+            if (ent.shadowMesh) ent.shadowMesh.visible = true;
+            if (ent.rollPivot) ent.rollPivot.rotation.x = 0;
+            ent.mesh.rotation.set(0, 0, 0);
             ent.mesh.position.set(LANE_X[ent.lane], 0, ent.z);
             ent.active = true;
             ent.mesh.visible = true;
           }
         }
 
+        // Update Scripted Human Rival Intro Choreography & Speech Bubble (zero erratic collision dodging)
+        if (rivalActive) {
+          rivalTimer += dt;
+          let targetRivalX = 0;
+          let targetRivalZ = -3.6;
+          let targetRotY = Math.PI;
+          let strideDir = 1;
+          let strideSpeed = 14;
+          let isTaunting = false;
+          let showSpeech = false;
+
+          if (rivalTimer < 1.25) {
+            // Phase 1: Passes jerboa cleanly along left gap and pulls smoothly into center showcase lane
+            const p = THREE.MathUtils.clamp(rivalTimer / 1.25, 0, 1);
+            const easeOut = 1 - Math.pow(1 - p, 2.2);
+            targetRivalX = THREE.MathUtils.lerp(-1.35, 0.0, Math.pow(p, 1.55));
+            targetRivalZ = THREE.MathUtils.lerp(1.85, -3.35, easeOut);
+            targetRotY = Math.PI;
+            strideDir = 1;
+            strideSpeed = 15.5;
+            setFbxAnimRole('run', 1.35);
+          } else if (rivalTimer < 1.85) {
+            // Phase 2: Smooth 180-degree turn right in front of the camera
+            const p = THREE.MathUtils.clamp((rivalTimer - 1.25) / 0.6, 0, 1);
+            const smooth = p * p * (3 - 2 * p);
+            targetRivalX = 0.0;
+            targetRivalZ = THREE.MathUtils.lerp(-3.35, -3.6, smooth);
+            targetRotY = THREE.MathUtils.lerp(Math.PI, 0, smooth);
+            strideDir = smooth > 0.5 ? -1 : 1;
+            strideSpeed = 12.5;
+            if (fbxRival?.actions.turn) setFbxAnimRole('turn', 1.25);
+            else setFbxAnimRole(smooth > 0.5 ? 'backward' : 'run', 1.15);
+          } else if (rivalTimer < 5.15) {
+            // Phase 3: Confident close-up backpedal down scripted clear center lane with face toward camera
+            const p = (rivalTimer - 1.85) / 3.3;
+            targetRivalX = Math.sin((rivalTimer - 1.85) * 1.1) * 0.22;
+            targetRivalZ = -3.6 - Math.sin(p * Math.PI) * 0.55;
+            targetRotY = Math.sin((rivalTimer - 1.85) * 1.1) * -0.06;
+            strideDir = -1;
+            strideSpeed = 13.0;
+            isTaunting = true;
+            showSpeech = rivalTimer < 4.95;
+            setFbxAnimRole('backward', 1.18);
+          } else {
+            // Phase 4: Turns back forward and rockets away down the clear center lane
+            const p = THREE.MathUtils.clamp((rivalTimer - 5.15) / 0.38, 0, 1);
+            const smooth = p * p * (3 - 2 * p);
+            targetRotY = THREE.MathUtils.lerp(0, -Math.PI, smooth);
+            targetRivalX = THREE.MathUtils.damp(rivalX, 0, 6, dt);
+            const dashElapsed = Math.max(0, rivalTimer - 5.3);
+            targetRivalZ = -3.6 - dashElapsed * 24 - dashElapsed * dashElapsed * 14;
+            strideDir = 1;
+            strideSpeed = 17.5;
+            if (!rivalBurstDone && rivalTimer > 5.3) {
+              rivalBurstDone = true;
+              triggerDustBurst(rivalX, rivalZ, 0.14);
+            }
+            setFbxAnimRole('run', 1.65);
+          }
+
+          rivalX = THREE.MathUtils.damp(rivalX, targetRivalX, 11, dt);
+          rivalZ = THREE.MathUtils.damp(rivalZ, targetRivalZ, rivalTimer >= 5.15 ? 12 : 9, dt);
+
+          rivalContainer.position.set(rivalX, 0, rivalZ);
+          rivalContainer.rotation.y = targetRotY;
+
+          // Keep portrait light aimed straight at his face while facing us
+          rivalFaceLight.position.set(rivalX, 2.02, rivalZ + 1.45);
+          rivalFaceLight.intensity =
+            rivalTimer < 1.25 ? 2.5 : rivalTimer < 5.15 ? 6.2 : Math.max(0, 6.2 * (1 - (rivalTimer - 5.15) * 1.4));
+
+          if (fbxRival) {
+            fbxRival.mixer.update(dt);
+          } else {
+            const rPhase = rivalTimer * strideSpeed * strideDir;
+            const swing = Math.sin(rPhase);
+            const opposite = Math.sin(rPhase + Math.PI);
+            const bounce = Math.abs(Math.cos(rPhase)) * 0.08;
+
+            proceduralRival.bodyPivot.position.y = 0.96 + bounce;
+            proceduralRival.torsoGroup.rotation.x = strideDir > 0 ? 0.18 : -0.04;
+            proceduralRival.torsoGroup.rotation.y = swing * 0.12;
+            // Slightly tilt chin up toward camera lens so eyes, brows & mouth read crisply
+            proceduralRival.headGroup.rotation.x = isTaunting
+              ? -0.1 + Math.sin(rivalTimer * 14) * 0.04
+              : strideDir > 0
+                ? -0.1
+                : -0.05;
+            proceduralRival.headGroup.rotation.y = isTaunting ? Math.sin(rivalTimer * 2.8) * 0.12 : 0;
+
+            proceduralRival.scarfTail.rotation.x = 0.18 + Math.sin(rivalTimer * 14) * 0.28;
+            proceduralRival.scarfTail.rotation.y = Math.cos(rivalTimer * 10) * 0.22;
+
+            // Articulated Hip + Knee Sprint / Backpedal Cycle
+            proceduralRival.leftHip.rotation.x = swing * 0.88;
+            proceduralRival.rightHip.rotation.x = opposite * 0.88;
+            proceduralRival.leftKnee.rotation.x = Math.max(0, -swing * strideDir) * 1.05;
+            proceduralRival.rightKnee.rotation.x = Math.max(0, -opposite * strideDir) * 1.05;
+
+            // Arms (Right arm lifts & gestures smugly while speaking backwards!)
+            proceduralRival.leftShoulder.rotation.x = opposite * 0.82;
+            if (isTaunting) {
+              proceduralRival.rightShoulder.rotation.x = -1.22 + Math.sin(rivalTimer * 9) * 0.24;
+              proceduralRival.rightShoulder.rotation.z = 0.28 + Math.cos(rivalTimer * 6) * 0.12;
+              const jaw = 0.7 + Math.abs(Math.sin(rivalTimer * 22)) * 1.95;
+              proceduralRival.mouthMesh.scale.set(1, jaw, 1);
+            } else {
+              proceduralRival.rightShoulder.rotation.x = swing * 0.82;
+              proceduralRival.rightShoulder.rotation.z = 0;
+              proceduralRival.mouthMesh.scale.set(1, 1, 1);
+            }
+          }
+
+          // Project comic speech bubble cleanly above rival's head
+          const bubbleEl = speechBubbleRef.current;
+          if (bubbleEl) {
+            if (showSpeech) {
+              const cw = container.clientWidth;
+              const ch = container.clientHeight;
+              const headH = fbxRival ? fbxRival.headHeight : 2.32;
+              _rivalHeadProj.set(rivalX, headH, rivalZ).project(camera);
+              if (_rivalHeadProj.z < 1) {
+                const sx = (_rivalHeadProj.x * 0.5 + 0.5) * cw;
+                const sy = (-_rivalHeadProj.y * 0.5 + 0.5) * ch;
+                const pop = Math.min(1, (rivalTimer - 1.85) / 0.22);
+                const fadeOut = rivalTimer > 4.65 ? Math.max(0, (4.95 - rivalTimer) / 0.3) : 1;
+                const scale = pop * fadeOut;
+                bubbleEl.style.display = 'block';
+                bubbleEl.style.opacity = String(fadeOut);
+                bubbleEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%) scale(${scale.toFixed(3)})`;
+              } else {
+                bubbleEl.style.display = 'none';
+              }
+            } else {
+              bubbleEl.style.display = 'none';
+            }
+          }
+
+          if (rivalZ < -96) {
+            rivalActive = false;
+            rivalContainer.visible = false;
+            rivalFaceLight.intensity = 0;
+            if (speechBubbleRef.current) speechBubbleRef.current.style.display = 'none';
+          }
+        }
+
         camera.position.x = THREE.MathUtils.damp(camera.position.x, jerboa.group.position.x * 0.42, 7, dt);
-        const targetFov = 58 + (speed - 15.8) * 0.65;
-        camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 4, dt);
-        camera.updateProjectionMatrix();
+        const targetFov = 58 + (speed - 15.8) * 0.58;
+        const nextFov = THREE.MathUtils.damp(camera.fov, targetFov, 4, dt);
+        if (Math.abs(nextFov - camera.fov) > 0.004) {
+          camera.fov = nextFov;
+          camera.updateProjectionMatrix();
+        }
 
         hudSyncTimer += dt;
         if (hudSyncTimer > 0.08) {
@@ -1091,6 +1859,8 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
           setScore(d + bonusScoreAcc);
           setSpeedKmh(Math.round(speed * 1.9));
         }
+      } else if (speechBubbleRef.current) {
+        speechBubbleRef.current.style.display = 'none';
       }
 
       renderer.render(scene, camera);
@@ -1113,16 +1883,28 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
       renderer.domElement.removeEventListener('mousedown', onMouseDown);
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
 
+      fbxRival?.dispose();
+      const disposedGeos = new Set<THREE.BufferGeometry>();
+      const disposedMats = new Set<THREE.Material>();
       scene.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) {
           const m = obj as THREE.Mesh;
-          m.geometry.dispose();
-          if (Array.isArray(m.material)) m.material.forEach((mat) => mat.dispose());
-          else m.material.dispose();
+          if (m.geometry && !disposedGeos.has(m.geometry)) {
+            disposedGeos.add(m.geometry);
+            m.geometry.dispose();
+          }
+          const mats = Array.isArray(m.material) ? m.material : [m.material];
+          for (const mat of mats) {
+            if (mat && !disposedMats.has(mat)) {
+              disposedMats.add(mat);
+              mat.dispose();
+            }
+          }
         }
       });
-      roadTex.dispose();
-      hazardTex.dispose();
+      texLib.dispose();
+      lightPoolTex.dispose();
+      Object.values(spriteTextures).forEach((t) => t.dispose());
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
@@ -1164,20 +1946,72 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            aria-label="Закрыть игру"
-            onClick={() => {
-              onUiClick();
-              onClose();
-            }}
-            className="tactile-btn pointer-events-auto w-11 h-11 rounded-2xl bg-[#131316]/90 border border-white/[0.1] flex items-center justify-center text-[#F5F5F7] hover:bg-[#1B1B1F]"
-          >
-            <IconClose className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2 pointer-events-auto">
+            <label
+              onMouseDown={(e) => e.stopPropagation()}
+              onTouchStart={(e) => e.stopPropagation()}
+              className="flex items-center gap-2.5 bg-[#131316]/90 border border-white/[0.1] rounded-2xl px-3 py-2"
+            >
+              <span className="text-[11px] font-medium text-[#8E8E93] whitespace-nowrap">
+                Туман
+              </span>
+              <input
+                type="range"
+                aria-label="Сила тумана"
+                min={MIN_FOG_STRENGTH}
+                max={MAX_FOG_STRENGTH}
+                step={0.05}
+                value={fogStrength}
+                onChange={(e) => {
+                  const next = THREE.MathUtils.clamp(
+                    parseFloat(e.target.value),
+                    MIN_FOG_STRENGTH,
+                    MAX_FOG_STRENGTH
+                  );
+                  setFogStrength(next);
+                  try {
+                    localStorage.setItem(FOG_STORAGE_KEY, String(next));
+                  } catch {
+                    // Ignore storage failures
+                  }
+                }}
+                className="w-16 sm:w-24 accent-[#F5F5F7] cursor-pointer"
+              />
+              <span className="font-mono-tabular text-xs font-semibold text-[#F5F5F7] w-10 text-right">
+                {Math.round(fogStrength * 100)}%
+              </span>
+            </label>
+
+            <button
+              type="button"
+              aria-label="Закрыть игру"
+              onClick={() => {
+                onUiClick();
+                onClose();
+              }}
+              className="tactile-btn w-11 h-11 rounded-2xl bg-[#131316]/90 border border-white/[0.1] flex items-center justify-center text-[#F5F5F7] hover:bg-[#1B1B1F]"
+            >
+              <IconClose className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
-        <div ref={mountRef} className="flex-1 w-full h-full min-h-[300px] relative">
+        <div ref={mountRef} className="flex-1 w-full h-full min-h-[300px] relative overflow-hidden">
+          <div
+            ref={speechBubbleRef}
+            style={{ display: 'none', left: 0, top: 0 }}
+            className="pointer-events-none absolute z-20 max-w-[230px] sm:max-w-[270px] origin-bottom select-none"
+          >
+            <div className="relative bg-[#FFFDF7] text-[#111827] border-2 border-[#111827] rounded-2xl px-3.5 py-2 shadow-[0_6px_18px_rgba(0,0,0,0.42)]">
+              <p className="text-xs sm:text-[13px] font-bold leading-snug text-center">
+                Увидимся в конце, пупсы-неудачники!
+              </p>
+              <span
+                aria-hidden="true"
+                className="absolute left-1/2 -bottom-[9px] -translate-x-1/2 w-3.5 h-3.5 bg-[#FFFDF7] border-r-2 border-b-2 border-[#111827] rotate-45"
+              />
+            </div>
+          </div>
           {webglError && (
             <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[#0A0A0C]">
               <p className="text-sm font-semibold text-[#F5F5F7]">WebGL недоступен на этом устройстве</p>

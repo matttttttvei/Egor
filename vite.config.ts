@@ -26,6 +26,35 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+          const rivalPublic = path.resolve(__dirname, 'public/models/rival');
+          const rivalDist = path.resolve(distDir, 'models/rival');
+          if (fs.existsSync(rivalPublic) && fs.existsSync(rivalDist)) {
+            const files = fs
+              .readdirSync(rivalPublic)
+              .filter((f) => /\.(fbx|glb|gltf)$/i.test(f));
+            fs.writeFileSync(
+              path.join(rivalDist, 'index.json'),
+              JSON.stringify({files}, null, 2)
+            );
+          }
+        },
+      },
+      {
+        name: 'rival-fbx-auto-index',
+        configureServer(server) {
+          server.middlewares.use((req, res, next) => {
+            const url = (req.url || '').split('?')[0];
+            if (url === '/models/rival/index.json') {
+              const rivalDir = path.resolve(__dirname, 'public/models/rival');
+              const files = fs.existsSync(rivalDir)
+                ? fs.readdirSync(rivalDir).filter((f) => /\.(fbx|glb|gltf)$/i.test(f))
+                : [];
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify({files}));
+              return;
+            }
+            next();
+          });
         },
       },
     ],
