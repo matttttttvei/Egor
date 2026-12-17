@@ -121,10 +121,7 @@ export default function App() {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      prefetchCustomModels();
-    }, 1200);
-    return () => window.clearTimeout(timer);
+    prefetchCustomModels();
   }, []);
 
   // Persist to localStorage

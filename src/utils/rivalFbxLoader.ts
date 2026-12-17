@@ -44,6 +44,84 @@ function classifyAnimName(name: string): RivalAnimRole | null {
   return null;
 }
 
+function normalizeBoneKey(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/^.*\|/, '')
+    .replace(/^mixamorig[:_]?/, '')
+    .replace(/^character_?/, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function retargetClipToRoot(
+  clip: THREE.AnimationClip,
+  root: THREE.Object3D
+): { clip: THREE.AnimationClip; matchedTracks: number } {
+  const exactNames = new Set<string>();
+  const normalizedMap = new Map<string, string>();
+  root.traverse((obj) => {
+    if (!obj.name) return;
+    exactNames.add(obj.name);
+    const key = normalizeBoneKey(obj.name);
+    if (key && !normalizedMap.has(key)) {
+      normalizedMap.set(key, obj.name);
+    }
+  });
+
+  let matchedTracks = 0;
+  const newTracks: THREE.KeyframeTrack[] = [];
+
+  for (const track of clip.tracks) {
+    const dotIdx = track.name.lastIndexOf('.');
+    const nodePart = dotIdx > 0 ? track.name.slice(0, dotIdx) : track.name;
+    const propPart = dotIdx > 0 ? track.name.slice(dotIdx) : '';
+
+    let resolvedNode = nodePart;
+    if (exactNames.has(nodePart)) {
+      matchedTracks++;
+    } else {
+      const hit = normalizedMap.get(normalizeBoneKey(nodePart));
+      if (hit) {
+        resolvedNode = hit;
+        matchedTracks++;
+      }
+    }
+
+    let clonedTrack = track.clone();
+    if (resolvedNode !== nodePart) {
+      clonedTrack.name = `${resolvedNode}${propPart}`;
+    }
+
+    // Stabilize root-motion horizontal drift on Hips.position so runner stays inside rivalContainer
+    if (propPart === '.position' && /hips/i.test(resolvedNode) && clonedTrack.values.length >= 6) {
+      const vals = clonedTrack.values;
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minZ = Infinity;
+      let maxZ = -Infinity;
+      for (let i = 0; i < vals.length; i += 3) {
+        minX = Math.min(minX, vals[i]);
+        maxX = Math.max(maxX, vals[i]);
+        minZ = Math.min(minZ, vals[i + 2]);
+        maxZ = Math.max(maxZ, vals[i + 2]);
+      }
+      if (maxX - minX > 25 || maxZ - minZ > 25 || maxX - minX > 0.45 || maxZ - minZ > 0.45) {
+        const cx = vals[0];
+        const cz = vals[2];
+        for (let i = 0; i < vals.length; i += 3) {
+          vals[i] = cx;
+          vals[i + 2] = cz;
+        }
+      }
+    }
+
+    newTracks.push(clonedTrack);
+  }
+
+  const out = new THREE.AnimationClip(clip.name, clip.duration, newTracks);
+  return { clip: out, matchedTracks };
+}
+
 export async function tryLoadRivalFbx(castShadow: boolean): Promise<LoadedFbxRival | null> {
   const [manifest, index] = await Promise.all([
     fetchJsonSafe<RivalManifest>(`${RIVAL_BASE_URL}manifest.json`),
@@ -97,10 +175,9 @@ export async function tryLoadRivalFbx(castShadow: boolean): Promise<LoadedFbxRiv
 
   const extraRevokers: Array<() => void> = [];
   let loadedAsset: LoadedSceneAsset | null = null;
-  let embeddedExtraClips: Array<{ clip: THREE.AnimationClip; role?: RivalAnimRole }> = [];
+  const embeddedExtraClips: Array<{ clip: THREE.AnimationClip; role?: RivalAnimRole }> = [];
 
   try {
-    // Special handling if the chosen file in rival/ is a .zip containing character + extra anim files
     if (modelFile.toLowerCase().endsWith('.zip')) {
       const zipBuf = await fetchArrayBufferCached(encodeAssetPath(RIVAL_BASE_URL, modelFile));
       const archive = unpackZipArchive(zipBuf);
@@ -123,7 +200,6 @@ export async function tryLoadRivalFbx(castShadow: boolean): Promise<LoadedFbxRiv
         const manager = archive.createManager(primary.path);
         const primaryLoaded = await loadSceneFromUrl(primary.blobUrl, primaryExt, manager);
 
-        // If primary inside zip had no mesh (animation-only FBX), find one that has a mesh
         let chosen = primary;
         let chosenScene = primaryLoaded;
         if (!hasRenderableMesh(primaryLoaded.group) && modelEntries.length > 1) {
@@ -157,7 +233,6 @@ export async function tryLoadRivalFbx(castShadow: boolean): Promise<LoadedFbxRiv
           revokeBlobUrls: () => {},
         };
 
-        // Any other model files inside the same zip act as extra animation clips
         for (const other of modelEntries) {
           if (other.path === chosen.path) continue;
           try {
@@ -192,7 +267,7 @@ export async function tryLoadRivalFbx(castShadow: boolean): Promise<LoadedFbxRiv
     return null;
   }
 
-  // If the first chosen standalone FBX has no mesh (e.g. only animation), try finding a sibling with geometry
+  // If the first chosen standalone file has no mesh (e.g. animation-only FBX), find a sibling with geometry
   if (loadedAsset && !hasRenderableMesh(loadedAsset.group) && discoveredFiles.length > 1) {
     let foundAsset: LoadedSceneAsset | null = null;
     for (const candidate of discoveredFiles) {
@@ -253,18 +328,39 @@ export async function tryLoadRivalFbx(castShadow: boolean): Promise<LoadedFbxRiv
   const mixer = new THREE.AnimationMixer(rawModel);
   const actions: Partial<Record<RivalAnimRole, THREE.AnimationAction>> = {};
   const clipsToCleanup: THREE.AnimationClip[] = [];
+  let runClipDuration = 0;
+  let runIsExplicit = false;
 
-  const registerClip = (clip: THREE.AnimationClip, forcedRole?: RivalAnimRole) => {
+  const registerClip = (rawClip: THREE.AnimationClip, forcedRole?: RivalAnimRole) => {
+    if (!rawClip || rawClip.tracks.length === 0) return;
+    const { clip, matchedTracks } = retargetClipToRoot(rawClip, rawModel);
+    if (matchedTracks === 0) return;
+
+    const isShortStaticPose = clip.duration <= 0.05;
     const role = forcedRole ?? classifyAnimName(clip.name);
     clipsToCleanup.push(clip);
-    if (role && !actions[role]) {
-      actions[role] = mixer.clipAction(clip);
-    } else if (!actions.run) {
+
+    if (role === 'run') {
+      const shouldReplace =
+        !actions.run ||
+        (!isShortStaticPose && !runIsExplicit) ||
+        (!isShortStaticPose && runClipDuration <= 0.05);
+      if (shouldReplace) {
+        actions.run = mixer.clipAction(clip);
+        runClipDuration = clip.duration;
+        runIsExplicit = !isShortStaticPose;
+      }
+    } else if (role) {
+      const existing = actions[role];
+      if (!existing || (!isShortStaticPose && existing.getClip().duration <= 0.05)) {
+        actions[role] = mixer.clipAction(clip);
+      }
+    } else if (!actions.run || (!isShortStaticPose && runClipDuration <= 0.05)) {
       actions.run = mixer.clipAction(clip);
+      runClipDuration = clip.duration;
     }
   };
 
-  // 1. Register animations embedded inside the primary model (or its zip)
   for (const clip of loadedAsset.animations) {
     registerClip(clip);
   }
@@ -272,7 +368,6 @@ export async function tryLoadRivalFbx(castShadow: boolean): Promise<LoadedFbxRiv
     registerClip(clip, role);
   }
 
-  // 2. Load external animation files placed next to the character
   const animJobs: Array<{ file: string; role?: RivalAnimRole }> = [];
   for (const role of ['run', 'turn', 'backward', 'taunt'] as RivalAnimRole[]) {
     const f = explicitAnimMap[role];
@@ -303,7 +398,9 @@ export async function tryLoadRivalFbx(castShadow: boolean): Promise<LoadedFbxRiv
   );
 
   const hasBackwardClip = Boolean(actions.backward);
-  const hasAnyAnimation = Object.keys(actions).length > 0;
+  const hasAnyAnimation = Object.values(actions).some(
+    (act) => act && act.getClip().duration > 0.05
+  );
 
   return {
     root,

@@ -817,7 +817,7 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
         simReady = true;
         setModelsReady(true);
       }
-    }, 12000);
+    }, 45000);
 
     // Zero-allocation Snow Dust Burst Particles (kept visible during renderer.compile to avoid shader hitch)
     const dustCount = 18;
@@ -1342,6 +1342,9 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
     let rivalZ = 1.85;
     let rivalBurstDone = false;
     const _rivalHeadProj = new THREE.Vector3();
+    const _camCurrentLook = new THREE.Vector3(0, 0.95, -4);
+    const _camTargetPos = new THREE.Vector3();
+    const _camTargetLook = new THREE.Vector3();
 
     const afterDraw = (cb: () => void) => {
       const gl = renderer.getContext() as WebGL2RenderingContext | null;
@@ -1417,6 +1420,11 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
         if (speechBubbleRef.current) {
           speechBubbleRef.current.style.display = 'none';
         }
+        camera.position.set(0, 3.75, 6.0);
+        camera.fov = 58;
+        camera.updateProjectionMatrix();
+        _camCurrentLook.set(0, 0.95, -4);
+        camera.lookAt(_camCurrentLook);
         spawnPool();
       }
 
@@ -1519,11 +1527,12 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
             jerboaContainer.position.y = 0;
             controlsRef.current.vy = 0;
             controlsRef.current.onGround = true;
+            customJerboa?.triggerLandingSquash();
             triggerDustBurst(jerboaContainer.position.x);
           }
         }
 
-        // Custom GLTF/GLB/FBX Jerboa animation or procedural hopping kinematics
+        // Custom GLTF/GLB/FBX Jerboa animation or procedural SkinnedMesh hopping kinematics
         if (customJerboa) {
           if (customJerboa.mixer && customJerboa.hasAnimation) {
             const animSpeedFactor = controlsRef.current.onGround
@@ -1535,11 +1544,13 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
               ? 0
               : THREE.MathUtils.clamp(controlsRef.current.vy * 0.025, -0.22, 0.22);
           } else {
-            const hopBounce = controlsRef.current.onGround ? Math.abs(Math.sin(animPhase)) * 0.22 : 0;
-            customJerboa.root.position.y = hopBounce;
-            customJerboa.root.rotation.x = controlsRef.current.onGround
-              ? Math.sin(animPhase * 2) * 0.06
-              : THREE.MathUtils.clamp(controlsRef.current.vy * 0.03, -0.28, 0.28);
+            customJerboa.updateProcedural(
+              animPhase,
+              dt,
+              controlsRef.current.onGround,
+              controlsRef.current.vy,
+              lateralVel
+            );
           }
         } else {
           const hopBounce = controlsRef.current.onGround ? Math.abs(Math.sin(animPhase)) * 0.17 : 0;
@@ -1737,7 +1748,7 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
             const dy = jerboaContainer.position.y;
 
             if (ent.kind === 'obstacle') {
-              if (dx < 0.78 && dy < ent.hitHeight) {
+              if ((!rivalActive || rivalTimer >= 4.4) && dx < 0.78 && dy < ent.hitHeight) {
                 dead = true;
                 setGameOver(true);
                 const finalDist = Math.floor(distAcc);
@@ -1908,31 +1919,6 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
             }
           }
 
-          // Project comic speech bubble cleanly above rival's head
-          const bubbleEl = speechBubbleRef.current;
-          if (bubbleEl) {
-            if (showSpeech) {
-              const cw = container.clientWidth;
-              const ch = container.clientHeight;
-              const headH = fbxRival ? fbxRival.headHeight : 2.32;
-              _rivalHeadProj.set(rivalX, headH, rivalZ).project(camera);
-              if (_rivalHeadProj.z < 1) {
-                const sx = (_rivalHeadProj.x * 0.5 + 0.5) * cw;
-                const sy = (-_rivalHeadProj.y * 0.5 + 0.5) * ch;
-                const pop = Math.min(1, (rivalTimer - 1.85) / 0.22);
-                const fadeOut = rivalTimer > 4.65 ? Math.max(0, (4.95 - rivalTimer) / 0.3) : 1;
-                const scale = pop * fadeOut;
-                bubbleEl.style.display = 'block';
-                bubbleEl.style.opacity = String(fadeOut);
-                bubbleEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%) scale(${scale.toFixed(3)})`;
-              } else {
-                bubbleEl.style.display = 'none';
-              }
-            } else {
-              bubbleEl.style.display = 'none';
-            }
-          }
-
           if (rivalZ < -96) {
             rivalActive = false;
             rivalContainer.visible = false;
@@ -1941,12 +1927,84 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
           }
         }
 
-        camera.position.x = THREE.MathUtils.damp(camera.position.x, jerboaContainer.position.x * 0.42, 7, dt);
-        const targetFov = 58 + (speed - 15.8) * 0.58;
-        const nextFov = THREE.MathUtils.damp(camera.fov, targetFov, 4, dt);
+        // Camera choreography: smooth dramatic face zoom on the running rival at intro start, then return to chase view
+        let zoomWeight = 0;
+        if (rivalActive && rivalTimer >= 0.85 && rivalTimer < 5.05) {
+          if (rivalTimer < 1.75) {
+            const t = THREE.MathUtils.clamp((rivalTimer - 0.85) / 0.9, 0, 1);
+            zoomWeight = t * t * (3 - 2 * t);
+          } else if (rivalTimer < 3.85) {
+            zoomWeight = 1;
+          } else {
+            const t = THREE.MathUtils.clamp((rivalTimer - 3.85) / 1.2, 0, 1);
+            zoomWeight = 1 - t * t * (3 - 2 * t);
+          }
+        }
+
+        const baseCamX = jerboaContainer.position.x * 0.42;
+        const baseLookX = jerboaContainer.position.x * 0.22;
+        const baseFov = 58 + (speed - 15.8) * 0.58;
+
+        const rivalFaceY = fbxRival ? fbxRival.headHeight * 0.8 : 1.7;
+        const zoomCamZ = rivalZ + 2.15;
+        const zoomCamY = rivalFaceY + 0.06;
+        const zoomLookY = rivalFaceY + 0.08;
+
+        _camTargetPos.set(
+          THREE.MathUtils.lerp(baseCamX, rivalX, zoomWeight),
+          THREE.MathUtils.lerp(3.75, zoomCamY, zoomWeight),
+          THREE.MathUtils.lerp(6.0, zoomCamZ, zoomWeight)
+        );
+        _camTargetLook.set(
+          THREE.MathUtils.lerp(baseLookX, rivalX, zoomWeight),
+          THREE.MathUtils.lerp(0.95, zoomLookY, zoomWeight),
+          THREE.MathUtils.lerp(-4, rivalZ, zoomWeight)
+        );
+
+        const camFollowRate = zoomWeight > 0.001 ? 14 : 7;
+        camera.position.x = THREE.MathUtils.damp(camera.position.x, _camTargetPos.x, camFollowRate, dt);
+        camera.position.y = THREE.MathUtils.damp(camera.position.y, _camTargetPos.y, camFollowRate, dt);
+        camera.position.z = THREE.MathUtils.damp(camera.position.z, _camTargetPos.z, camFollowRate, dt);
+
+        _camCurrentLook.x = THREE.MathUtils.damp(_camCurrentLook.x, _camTargetLook.x, camFollowRate, dt);
+        _camCurrentLook.y = THREE.MathUtils.damp(_camCurrentLook.y, _camTargetLook.y, camFollowRate, dt);
+        _camCurrentLook.z = THREE.MathUtils.damp(_camCurrentLook.z, _camTargetLook.z, camFollowRate, dt);
+        camera.lookAt(_camCurrentLook);
+
+        const targetFov = THREE.MathUtils.lerp(baseFov, 41, zoomWeight);
+        const nextFov = THREE.MathUtils.damp(camera.fov, targetFov, 8, dt);
         if (Math.abs(nextFov - camera.fov) > 0.004) {
           camera.fov = nextFov;
           camera.updateProjectionMatrix();
+        }
+        camera.updateMatrixWorld();
+
+        // Project comic speech bubble cleanly above rival's head AFTER updating camera transforms
+        const bubbleEl = speechBubbleRef.current;
+        if (bubbleEl) {
+          const showBubble = rivalActive && rivalTimer >= 1.85 && rivalTimer < 4.95;
+          if (showBubble) {
+            const cw = container.clientWidth;
+            const ch = container.clientHeight;
+            const headH = fbxRival ? fbxRival.headHeight : 2.18;
+            _rivalHeadProj.set(rivalX, headH, rivalZ).project(camera);
+            if (_rivalHeadProj.z < 1) {
+              const rawSx = (_rivalHeadProj.x * 0.5 + 0.5) * cw;
+              const rawSy = (-_rivalHeadProj.y * 0.5 + 0.5) * ch;
+              const sx = THREE.MathUtils.clamp(rawSx, 118, Math.max(118, cw - 118));
+              const sy = THREE.MathUtils.clamp(rawSy, 112, Math.max(120, ch * 0.62));
+              const pop = Math.min(1, (rivalTimer - 1.85) / 0.22);
+              const fadeOut = rivalTimer > 4.65 ? Math.max(0, (4.95 - rivalTimer) / 0.3) : 1;
+              const scale = pop * fadeOut;
+              bubbleEl.style.display = 'block';
+              bubbleEl.style.opacity = String(fadeOut);
+              bubbleEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%) scale(${scale.toFixed(3)})`;
+            } else {
+              bubbleEl.style.display = 'none';
+            }
+          } else {
+            bubbleEl.style.display = 'none';
+          }
         }
 
         hudSyncTimer += dt;
