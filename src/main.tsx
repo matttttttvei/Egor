@@ -4,4 +4,7 @@ import './index.css';
 
 (window as unknown as { __ARCHIVE_VITE_BOOTED__?: boolean }).__ARCHIVE_VITE_BOOTED__ = true;
 
-createRoot(document.getElementById('root')!).render(<App />);
+const rootEl = document.getElementById('root')!;
+rootEl.removeAttribute('data-standalone');
+
+createRoot(rootEl).render(<App />);

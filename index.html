@@ -992,16 +992,16 @@
               container.appendChild(renderer.domElement);
 
               var scene = new T.Scene();
-              scene.background = new T.Color(0x0b0e17);
-              scene.fog = new T.FogExp2(0x101524, 0.016);
+              scene.background = new T.Color(0x243656);
+              scene.fog = new T.Fog(0x243656, 22, 124);
 
               var camera = new T.PerspectiveCamera(58, w / h, 0.1, 175);
               camera.position.set(0, 3.65, 5.9);
               camera.lookAt(0, 0.9, -4);
 
-              scene.add(new T.HemisphereLight(0x9cb8ff, 0x181820, 0.85));
-              var dir = new T.DirectionalLight(0xfff1dc, 1.55);
-              dir.position.set(7, 13, 8);
+              scene.add(new T.HemisphereLight(0xc2dcff, 0x4b5c78, 1.35));
+              var dir = new T.DirectionalLight(0xfff3e0, 2.2);
+              dir.position.set(9, 16, 8);
               scene.add(dir);
 
               function makeSpriteTex(url, maxDim, repeatX) {
@@ -1078,17 +1078,17 @@
               moon.position.set(-26, 32, -82);
               scene.add(moon);
 
-              // Ground & Asphalt Road + Curbs
-              var ground = new T.Mesh(new T.PlaneGeometry(200, 240), new T.MeshStandardMaterial({ color: 0x12141c, roughness: 0.95 }));
+              // Snowy Ground & Asphalt Road + Curbs
+              var ground = new T.Mesh(new T.PlaneGeometry(220, 240), new T.MeshStandardMaterial({ color: 0xc8d8ea, roughness: 0.92 }));
               ground.rotation.x = -Math.PI / 2; ground.position.set(0, -0.04, -80);
               scene.add(ground);
 
               var roadTex = makeRoadTex();
-              var road = new T.Mesh(new T.PlaneGeometry(7.8, 170), new T.MeshStandardMaterial({ map: roadTex, roughness: 0.75, metalness: 0.12 }));
+              var road = new T.Mesh(new T.PlaneGeometry(7.8, 170), new T.MeshStandardMaterial({ map: roadTex, roughness: 0.78, metalness: 0.14 }));
               road.rotation.x = -Math.PI / 2; road.position.z = -65;
               scene.add(road);
 
-              var curbMat = new T.MeshStandardMaterial({ color: 0x2b2d36, roughness: 0.65 });
+              var curbMat = new T.MeshStandardMaterial({ color: 0x5c6678, roughness: 0.75 });
               var curbL = new T.Mesh(new T.BoxGeometry(0.36, 0.22, 170), curbMat); curbL.position.set(-4.08, 0.11, -65);
               var curbR = curbL.clone(); curbR.position.x = 4.08;
               scene.add(curbL, curbR);
@@ -1182,29 +1182,42 @@
               jerboa.add(body, head, earL, earR, legL, legR, tail, tuft);
               scene.add(jerboa);
 
-              var parcelM = new T.MeshStandardMaterial({ map: spTex.parcel, transparent: true, alphaTest: 0.36, side: T.DoubleSide });
-              var coneM = new T.MeshStandardMaterial({ map: spTex.cone, transparent: true, alphaTest: 0.36, side: T.DoubleSide });
               var lane = 1, vy = 0, onGround = true, dist = 0, coins = 0, speed = 15.5, dead = false, elapsed = 0, phase = 0;
               var LANES = [-2.4, 0, 2.4];
               var items = [];
+              var stripeMat = new T.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45 });
+              var woodMat = new T.MeshStandardMaterial({ color: 0xb68d5e, roughness: 0.8 });
+              var barSteelMat = new T.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.45, metalness: 0.6 });
               for (var i = 0; i < 14; i++) {
                 var isCoin = i % 2 === 1;
                 var isPink = i === 11;
                 var mesh;
                 if (isPink) {
-                  mesh = new T.Mesh(new T.OctahedronGeometry(0.42, 0), new T.MeshStandardMaterial({ color: 0xf472b6, emissive: 0x4b1230 }));
+                  mesh = new T.Mesh(new T.OctahedronGeometry(0.42, 0), new T.MeshStandardMaterial({ color: 0xf472b6, emissive: 0x831843, roughness: 0.2, metalness: 0.4 }));
                 } else if (isCoin) {
-                  mesh = new T.Mesh(new T.CylinderGeometry(0.42, 0.42, 0.1, 16), new T.MeshStandardMaterial({ color: 0xf5c451, metalness: 0.85, roughness: 0.2 }));
+                  mesh = new T.Mesh(new T.CylinderGeometry(0.42, 0.42, 0.1, 20), new T.MeshStandardMaterial({ color: 0xf5c451, metalness: 0.88, roughness: 0.22 }));
                   mesh.rotation.x = Math.PI / 2;
                 } else if (i % 6 === 0) {
-                  mesh = new T.Mesh(new T.BoxGeometry(1.45, 1.1, 0.8), new T.MeshStandardMaterial({ color: 0x2a2c36 }));
+                  mesh = new T.Group();
+                  var plank = new T.Mesh(new T.BoxGeometry(1.72, 0.66, 0.42), stripeMat); plank.position.y = 0.62;
+                  var legL2 = new T.Mesh(new T.BoxGeometry(0.14, 1.0, 0.16), barSteelMat); legL2.position.set(-0.74, 0.5, 0);
+                  var legR2 = legL2.clone(); legR2.position.x = 0.74;
+                  mesh.add(plank, legL2, legR2);
                 } else if (i % 6 === 2) {
-                  mesh = new T.Mesh(new T.PlaneGeometry(1.55, 1.55), parcelM);
+                  mesh = new T.Group();
+                  var box = new T.Mesh(new T.BoxGeometry(1.08, 0.82, 1.0), woodMat); box.position.y = 0.52;
+                  var pal = new T.Mesh(new T.BoxGeometry(1.2, 0.14, 1.1), new T.MeshStandardMaterial({ color: 0x7c5836, roughness: 0.88 })); pal.position.y = 0.07;
+                  mesh.add(pal, box);
                 } else {
-                  mesh = new T.Mesh(new T.PlaneGeometry(1.42, 1.52), coneM);
+                  mesh = new T.Group();
+                  [-0.52, 0.52].forEach(function (cx) {
+                    var cBase = new T.Mesh(new T.BoxGeometry(0.64, 0.1, 0.64), new T.MeshStandardMaterial({ color: 0x1e293b })); cBase.position.set(cx, 0.05, 0);
+                    var cBody = new T.Mesh(new T.CylinderGeometry(0.09, 0.26, 0.84, 14), stripeMat); cBody.position.set(cx, 0.52, 0);
+                    mesh.add(cBase, cBody);
+                  });
                 }
                 var ln = Math.floor(Math.random() * 3);
-                mesh.position.set(LANES[ln], isCoin ? 0.72 : (i % 6 === 0 ? 0.55 : 0.72), -24 - i * 10.5);
+                mesh.position.set(LANES[ln], isCoin ? 0.72 : 0, -24 - i * 10.5);
                 scene.add(mesh);
                 items.push({ mesh: mesh, lane: ln, kind: isPink ? 'pink' : isCoin ? 'coin' : 'obs', active: true });
               }
@@ -1334,9 +1347,19 @@
             bootStandaloneIfNeeded();
           }
         } else {
-          window.addEventListener('DOMContentLoaded', function () {
-            setTimeout(bootStandaloneIfNeeded, 250);
-          });
+          var modScript = document.querySelector('script[type="module"]');
+          var modSrc = modScript ? (modScript.getAttribute('src') || '') : '';
+          var isBuiltBundle = modSrc.indexOf('assets/') !== -1;
+          if (modScript) {
+            modScript.addEventListener('error', function () {
+              bootStandaloneIfNeeded();
+            });
+          }
+          if (!isBuiltBundle) {
+            window.addEventListener('DOMContentLoaded', function () {
+              setTimeout(bootStandaloneIfNeeded, 1600);
+            });
+          }
         }
       })();
     </script>
