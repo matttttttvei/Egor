@@ -14,35 +14,46 @@ interface JerboaGameModalProps {
 
 const LANE_X = [-2.4, 0, 2.4];
 
-function createTrackTexture(maxAniso: number): THREE.CanvasTexture {
+function createRoadTexture(maxAniso: number): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 512;
+  c.width = 1024;
+  c.height = 1024;
   const ctx = c.getContext('2d')!;
 
-  // Matte asphalt surface
-  ctx.fillStyle = '#141418';
-  ctx.fillRect(0, 0, 512, 512);
+  // Rich matte asphalt base
+  ctx.fillStyle = '#13141a';
+  ctx.fillRect(0, 0, 1024, 1024);
 
-  // Subtle grain
-  for (let i = 0; i < 1800; i++) {
-    const x = Math.random() * 512;
-    const y = Math.random() * 512;
-    const a = 0.03 + Math.random() * 0.04;
-    ctx.fillStyle = `rgba(255,255,255,${a})`;
+  // Subtle tire wear bands in the 3 lanes
+  const laneCenters = [190, 512, 834];
+  for (const cx of laneCenters) {
+    const grad = ctx.createLinearGradient(cx - 80, 0, cx + 80, 0);
+    grad.addColorStop(0, 'rgba(0,0,0,0)');
+    grad.addColorStop(0.5, 'rgba(255,255,255,0.035)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(cx - 80, 0, 160, 1024);
+  }
+
+  // Asphalt micro-aggregate grain
+  for (let i = 0; i < 6500; i++) {
+    const x = Math.random() * 1024;
+    const y = Math.random() * 1024;
+    const a = 0.02 + Math.random() * 0.055;
+    ctx.fillStyle = Math.random() > 0.3 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a * 1.4})`;
     ctx.fillRect(x, y, 2, 2);
   }
 
-  // Outer track borders
-  ctx.fillStyle = 'rgba(245, 245, 247, 0.45)';
-  ctx.fillRect(18, 0, 6, 512);
-  ctx.fillRect(488, 0, 6, 512);
+  // Crisp outer shoulder lines
+  ctx.fillStyle = 'rgba(245, 245, 247, 0.72)';
+  ctx.fillRect(28, 0, 10, 1024);
+  ctx.fillRect(986, 0, 10, 1024);
 
-  // Dashed lane dividers
-  ctx.fillStyle = 'rgba(245, 245, 247, 0.25)';
-  for (let y = 16; y < 512; y += 64) {
-    ctx.fillRect(172, y, 4, 34);
-    ctx.fillRect(336, y, 4, 34);
+  // Dashed lane separators
+  ctx.fillStyle = 'rgba(245, 245, 247, 0.5)';
+  for (let y = 24; y < 1024; y += 128) {
+    ctx.fillRect(344, y, 8, 66);
+    ctx.fillRect(672, y, 8, 66);
   }
 
   const tex = new THREE.CanvasTexture(c);
@@ -54,8 +65,188 @@ function createTrackTexture(maxAniso: number): THREE.CanvasTexture {
   return tex;
 }
 
+function createHazardTexture(maxAniso: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#18181f';
+  ctx.fillRect(0, 0, 256, 256);
+
+  ctx.fillStyle = '#f5f5f7';
+  for (let i = -256; i < 512; i += 48) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + 24, 0);
+    ctx.lineTo(i + 280, 256);
+    ctx.lineTo(i + 256, 256);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+function buildSkyDome(): {
+  skyMesh: THREE.Mesh;
+  skyMat: THREE.ShaderMaterial;
+  stars: THREE.Points;
+  moonGroup: THREE.Group;
+} {
+  const skyGeo = new THREE.SphereGeometry(125, 32, 20);
+  const skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 },
+    },
+    vertexShader: `
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vWorldPos;
+      uniform float uTime;
+      void main() {
+        vec3 dir = normalize(vWorldPos);
+        float h = clamp(dir.y, 0.0, 1.0);
+        vec3 horizon = vec3(0.085, 0.105, 0.165);
+        vec3 midSky = vec3(0.035, 0.045, 0.085);
+        vec3 zenith = vec3(0.015, 0.018, 0.032);
+        vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.35, h));
+        col = mix(col, zenith, smoothstep(0.35, 0.9, h));
+
+        // Animated subtle northern aurora band near horizon
+        float wave = sin(dir.x * 5.0 + uTime * 0.45) * 0.5 + cos(dir.z * 4.0 - uTime * 0.35) * 0.5;
+        float auroraMask = smoothstep(0.05, 0.28, h) * (1.0 - smoothstep(0.28, 0.62, h));
+        float ribbon = smoothstep(0.15, 0.85, wave * 0.5 + 0.5);
+        vec3 auroraCol = mix(vec3(0.12, 0.38, 0.48), vec3(0.55, 0.28, 0.48), sin(uTime * 0.25 + dir.x * 2.0) * 0.5 + 0.5);
+        col += auroraCol * auroraMask * ribbon * 0.22;
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  const skyMesh = new THREE.Mesh(skyGeo, skyMat);
+
+  // Twinkling Starfield
+  const starCount = 460;
+  const starPositions = new Float32Array(starCount * 3);
+  for (let i = 0; i < starCount; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.random() * Math.PI * 0.46;
+    const r = 112;
+    starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    starPositions[i * 3 + 1] = r * Math.cos(phi) + 4;
+    starPositions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+  }
+  const starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+  const starMat = new THREE.PointsMaterial({
+    color: 0xf5f5f7,
+    size: 0.72,
+    sizeAttenuation: true,
+    transparent: true,
+    opacity: 0.85,
+  });
+  const stars = new THREE.Points(starGeo, starMat);
+
+  // Crisp Moon + atmospheric halo
+  const moonGroup = new THREE.Group();
+  moonGroup.position.set(-28, 34, -85);
+  const moon = new THREE.Mesh(
+    new THREE.SphereGeometry(4.2, 24, 20),
+    new THREE.MeshBasicMaterial({ color: 0xf5f5f7 })
+  );
+  const halo = new THREE.Mesh(
+    new THREE.RingGeometry(4.4, 8.2, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0x9fb8ff,
+      transparent: true,
+      opacity: 0.14,
+      side: THREE.DoubleSide,
+    })
+  );
+  moonGroup.add(moon, halo);
+
+  return { skyMesh, skyMat, stars, moonGroup };
+}
+
+function buildPineTree(trunkMat: THREE.Material, foliageMat: THREE.Material, snowMat: THREE.Material): THREE.Group {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 1.1, 7), trunkMat);
+  trunk.position.y = 0.55;
+  g.add(trunk);
+
+  const tiers = [
+    { y: 1.55, r: 1.05, h: 1.5 },
+    { y: 2.35, r: 0.82, h: 1.35 },
+    { y: 3.05, r: 0.55, h: 1.1 },
+  ];
+  for (const t of tiers) {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(t.r, t.h, 8), foliageMat);
+    cone.position.y = t.y;
+    g.add(cone);
+
+    const snowCap = new THREE.Mesh(new THREE.ConeGeometry(t.r * 0.62, t.h * 0.42, 8), snowMat);
+    snowCap.position.y = t.y + t.h * 0.3;
+    g.add(snowCap);
+  }
+  return g;
+}
+
+function buildStreetLamp(poleMat: THREE.Material, bulbMat: THREE.Material, side: number): THREE.Group {
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 5.2, 8), poleMat);
+  pole.position.y = 2.6;
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.09, 0.09), poleMat);
+  arm.position.set(side > 0 ? -0.65 : 0.65, 5.15, 0);
+  const lampHead = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.12, 0.28), bulbMat);
+  lampHead.position.set(side > 0 ? -1.15 : 1.15, 5.06, 0);
+  g.add(pole, arm, lampHead);
+  return g;
+}
+
+function buildOverheadArch(steelMat: THREE.Material, beaconMat: THREE.Material): THREE.Group {
+  const g = new THREE.Group();
+  const pillarGeo = new THREE.BoxGeometry(0.32, 6.2, 0.32);
+  const leftPillar = new THREE.Mesh(pillarGeo, steelMat);
+  leftPillar.position.set(-4.6, 3.1, 0);
+  const rightPillar = new THREE.Mesh(pillarGeo, steelMat);
+  rightPillar.position.set(4.6, 3.1, 0);
+
+  const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.34, 0.45), steelMat);
+  crossBeam.position.set(0, 6.1, 0);
+
+  const signPlate = new THREE.Mesh(
+    new THREE.BoxGeometry(4.2, 0.68, 0.14),
+    new THREE.MeshStandardMaterial({ color: 0x16161c, roughness: 0.4, metalness: 0.5 })
+  );
+  signPlate.position.set(0, 6.1, 0.24);
+
+  const beaconGeo = new THREE.SphereGeometry(0.14, 10, 10);
+  const b1 = new THREE.Mesh(beaconGeo, beaconMat);
+  b1.position.set(-2.4, 6.38, 0.22);
+  const b2 = new THREE.Mesh(beaconGeo, beaconMat);
+  b2.position.set(0, 6.38, 0.22);
+  const b3 = new THREE.Mesh(beaconGeo, beaconMat);
+  b3.position.set(2.4, 6.38, 0.22);
+
+  g.add(leftPillar, rightPillar, crossBeam, signPlate, b1, b2, b3);
+  return g;
+}
+
 function buildJerboaMesh(): {
   group: THREE.Group;
+  torso: THREE.Mesh;
+  headGroup: THREE.Group;
   leftLeg: THREE.Group;
   rightLeg: THREE.Group;
   tailGroup: THREE.Group;
@@ -83,14 +274,8 @@ function buildJerboaMesh(): {
     roughness: 0.12,
     metalness: 0.25,
   });
-  const tuftBlackMat = new THREE.MeshStandardMaterial({
-    color: 0x16161a,
-    roughness: 0.8,
-  });
-  const tuftWhiteMat = new THREE.MeshStandardMaterial({
-    color: 0xf5f5f7,
-    roughness: 0.85,
-  });
+  const tuftBlackMat = new THREE.MeshStandardMaterial({ color: 0x16161a, roughness: 0.8 });
+  const tuftWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f7, roughness: 0.85 });
 
   // 1. Primary torso
   const torso = new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 20), furMat);
@@ -105,49 +290,49 @@ function buildJerboaMesh(): {
   belly.position.set(0, 0.56, -0.1);
   group.add(belly);
 
-  // 3. Head
+  // 3. Head Group (head, nose, eyes, ears)
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.94, -0.28);
+
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.33, 22, 18), furMat);
   head.scale.set(1.04, 0.92, 1.08);
-  head.position.set(0, 0.94, -0.28);
   head.castShadow = true;
-  group.add(head);
+  headGroup.add(head);
 
-  // 4. Nose
   const nose = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), earInnerMat);
-  nose.position.set(0, 0.92, -0.62);
-  group.add(nose);
+  nose.position.set(0, -0.02, -0.34);
+  headGroup.add(nose);
 
-  // 5. Eyes (glossy)
   const eyeGeo = new THREE.SphereGeometry(0.068, 14, 12);
   const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
-  leftEye.position.set(-0.2, 1.0, -0.5);
+  leftEye.position.set(-0.2, 0.06, -0.22);
   const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
-  rightEye.position.set(0.2, 1.0, -0.5);
-  group.add(leftEye, rightEye);
+  rightEye.position.set(0.2, 0.06, -0.22);
+  headGroup.add(leftEye, rightEye);
 
-  // 6. Iconic giant ears
   const createEar = (side: number) => {
     const earPivot = new THREE.Group();
-    earPivot.position.set(side * 0.17, 1.15, -0.18);
+    earPivot.position.set(side * 0.17, 0.21, 0.1);
     earPivot.rotation.set(-0.18, 0, -side * 0.28);
 
-    const outer = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.44, 8, 14), furMat);
+    const outer = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.46, 8, 14), furMat);
     outer.scale.set(0.95, 1, 0.45);
     outer.position.y = 0.26;
     outer.castShadow = true;
 
-    const inner = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.34, 6, 12), earInnerMat);
+    const inner = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.35, 6, 12), earInnerMat);
     inner.scale.set(0.9, 1, 0.35);
     inner.position.set(0, 0.25, -0.025);
 
     earPivot.add(outer, inner);
-    group.add(earPivot);
+    headGroup.add(earPivot);
     return earPivot;
   };
   const leftEar = createEar(-1);
   const rightEar = createEar(1);
+  group.add(headGroup);
 
-  // 7. Tiny front paws
+  // 4. Tiny front paws
   const frontPawGeo = new THREE.CapsuleGeometry(0.045, 0.14, 6, 10);
   const fpLeft = new THREE.Mesh(frontPawGeo, bellyMat);
   fpLeft.position.set(-0.16, 0.52, -0.38);
@@ -157,7 +342,7 @@ function buildJerboaMesh(): {
   fpRight.rotation.x = Math.PI / 3;
   group.add(fpLeft, fpRight);
 
-  // 8. Long articulated hind legs
+  // 5. Long articulated hind legs
   const createHindLeg = (side: number) => {
     const leg = new THREE.Group();
     leg.position.set(side * 0.26, 0.44, 0.12);
@@ -171,7 +356,7 @@ function buildJerboaMesh(): {
     shin.position.set(0, -0.26, 0.05);
     shin.rotation.x = 0.25;
 
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.045, 0.34), bellyMat);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.045, 0.36), bellyMat);
     foot.position.set(0, -0.41, -0.06);
     foot.castShadow = true;
 
@@ -182,7 +367,7 @@ function buildJerboaMesh(): {
   const leftLeg = createHindLeg(-1);
   const rightLeg = createHindLeg(1);
 
-  // 9. Long curved tail + black-and-white banner tuft
+  // 6. Long curved tail + black-and-white banner tuft
   const tailGroup = new THREE.Group();
   tailGroup.position.set(0, 0.48, 0.35);
 
@@ -206,7 +391,7 @@ function buildJerboaMesh(): {
   tailGroup.add(tailMesh, tuftBlack, tuftWhite);
   group.add(tailGroup);
 
-  return { group, leftLeg, rightLeg, tailGroup, ears: [leftEar, rightEar] };
+  return { group, torso, headGroup, leftLeg, rightLeg, tailGroup, ears: [leftEar, rightEar] };
 }
 
 export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
@@ -244,7 +429,7 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
 
   const triggerJump = useCallback(() => {
     if (controlsRef.current.onGround) {
-      controlsRef.current.vy = 11.8;
+      controlsRef.current.vy = 12.2;
       controlsRef.current.onGround = false;
     }
   }, []);
@@ -262,7 +447,6 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
     setGameOver(false);
   }, [onUiClick]);
 
-  // Keyboard bindings while open
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -277,7 +461,6 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, moveLane, triggerJump]);
 
-  // Main Three.js lifecycle — completely pauses & disposes when closed!
   useEffect(() => {
     if (!isOpen) return;
     const container = mountRef.current;
@@ -291,7 +474,6 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
     setCoins(0);
     setGameOver(false);
 
-    // Software WebGL guard
     const isSoftwareGl = (() => {
       try {
         const probe = document.createElement('canvas').getContext('webgl2');
@@ -322,7 +504,7 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMappingExposure = 1.15;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -340,32 +522,32 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0a0a0e);
-    scene.fog = new THREE.FogExp2(0x0a0a0e, 0.022);
+    scene.background = new THREE.Color(0x0b0e17);
+    scene.fog = new THREE.FogExp2(0x101524, 0.016);
 
     try {
       const pmremGenerator = new THREE.PMREMGenerator(renderer);
       scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
       pmremGenerator.dispose();
     } catch {
-      // Fallback to 3-point scene lighting if PMREM is unsupported
+      // Fallback to 3-point lighting
     }
 
     const camera = new THREE.PerspectiveCamera(
       58,
       initialWidth / Math.max(1, initialHeight),
       0.1,
-      140
+      180
     );
-    camera.position.set(0, 3.6, 5.8);
+    camera.position.set(0, 3.65, 5.9);
     camera.lookAt(0, 0.9, -4);
 
-    // 3-Point Studio + Outdoor Lighting
-    const hemi = new THREE.HemisphereLight(0xa5bfff, 0x18181f, 0.72);
+    // 3-Point Studio + Nocturnal Moon Lighting
+    const hemi = new THREE.HemisphereLight(0x9cb8ff, 0x181820, 0.85);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xfff1dc, 1.85);
-    keyLight.position.set(7, 13, 8);
+    const keyLight = new THREE.DirectionalLight(0xfff1dc, 1.9);
+    keyLight.position.set(8, 14, 7);
     keyLight.castShadow = !isSoftwareGl;
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 1;
@@ -378,84 +560,201 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
     keyLight.shadow.normalBias = 0.02;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xf5f5f7, 0.65);
-    rimLight.position.set(-6, 5, -10);
+    const rimLight = new THREE.DirectionalLight(0xa5c4ff, 0.75);
+    rimLight.position.set(-7, 6, -12);
     scene.add(rimLight);
 
-    // Vast outdoor ground & track
+    // Animated Sky Dome + Stars + Moon
+    const { skyMesh, skyMat, stars, moonGroup } = buildSkyDome();
+    scene.add(skyMesh, stars, moonGroup);
+
+    // Ground Terrain + Snow Shoulder
     const groundMat = new THREE.MeshStandardMaterial({
-      color: 0x0f0f13,
-      roughness: 0.95,
-      metalness: 0.05,
+      color: 0x12141c,
+      roughness: 0.94,
+      metalness: 0.04,
     });
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(160, 240), groundMat);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(220, 260), groundMat);
     ground.rotation.x = -Math.PI / 2;
-    ground.position.set(0, -0.02, -80);
+    ground.position.set(0, -0.04, -85);
     ground.receiveShadow = true;
     scene.add(ground);
 
-    const trackTex = createTrackTexture(renderer.capabilities.getMaxAnisotropy());
-    const trackMat = new THREE.MeshStandardMaterial({
-      map: trackTex,
-      roughness: 0.78,
-      metalness: 0.1,
+    // High-detail Asphalt Road + Raised Concrete Curbs
+    const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    const roadTex = createRoadTexture(maxAniso);
+    const roadMat = new THREE.MeshStandardMaterial({
+      map: roadTex,
+      roughness: 0.72,
+      metalness: 0.14,
     });
-    const track = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 150), trackMat);
-    track.rotation.x = -Math.PI / 2;
-    track.position.set(0, 0, -60);
-    track.receiveShadow = true;
-    scene.add(track);
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(7.8, 175), roadMat);
+    road.rotation.x = -Math.PI / 2;
+    road.position.set(0, 0, -68);
+    road.receiveShadow = true;
+    scene.add(road);
 
-    // Distant side monolith markers (InstancedMesh for crisp speed sensation)
-    const pylonGeo = new THREE.BoxGeometry(0.28, 1.4, 0.28);
-    const pylonMat = new THREE.MeshStandardMaterial({
-      color: 0x26262e,
-      roughness: 0.55,
-      metalness: 0.4,
-    });
-    const pylonCount = 36;
-    const pylons = new THREE.InstancedMesh(pylonGeo, pylonMat, pylonCount);
-    const dummy = new THREE.Object3D();
-    for (let i = 0; i < pylonCount; i++) {
-      const side = i % 2 === 0 ? -5.2 : 5.2;
-      const z = -Math.floor(i / 2) * 7.5;
-      dummy.position.set(side, 0.7, z);
-      dummy.updateMatrix();
-      pylons.setMatrixAt(i, dummy.matrix);
+    const curbGeo = new THREE.BoxGeometry(0.38, 0.22, 175);
+    const curbMat = new THREE.MeshStandardMaterial({ color: 0x2b2d36, roughness: 0.65, metalness: 0.2 });
+    const leftCurb = new THREE.Mesh(curbGeo, curbMat);
+    leftCurb.position.set(-4.08, 0.11, -68);
+    const rightCurb = new THREE.Mesh(curbGeo, curbMat);
+    rightCurb.position.set(4.08, 0.11, -68);
+    scene.add(leftCurb, rightCurb);
+
+    // Animated Glowing Road Reflectors along curbs
+    const reflectorGeo = new THREE.BoxGeometry(0.14, 0.08, 0.36);
+    const reflectorMat = new THREE.MeshBasicMaterial({ color: 0xf5f5f7 });
+    const reflectorCount = 44;
+    const reflectors = new THREE.InstancedMesh(reflectorGeo, reflectorMat, reflectorCount);
+    const reflDummy = new THREE.Object3D();
+    for (let i = 0; i < reflectorCount; i++) {
+      const side = i % 2 === 0 ? -3.96 : 3.96;
+      const z = 4 - Math.floor(i / 2) * 6.5;
+      reflDummy.position.set(side, 0.23, z);
+      reflDummy.updateMatrix();
+      reflectors.setMatrixAt(i, reflDummy.matrix);
     }
-    pylons.frustumCulled = false;
-    scene.add(pylons);
+    reflectors.frustumCulled = false;
+    scene.add(reflectors);
 
-    // Jerboa hero
+    // Roadside Scenery: Pine Trees, Streetlamps, Overhead Highway Arches, Distant Wind Turbines
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x2e2520, roughness: 0.9 });
+    const foliageMat = new THREE.MeshStandardMaterial({ color: 0x1b2622, roughness: 0.85 });
+    const snowMat = new THREE.MeshStandardMaterial({ color: 0xe6e9ef, roughness: 0.9 });
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x2c2e38, roughness: 0.45, metalness: 0.65 });
+    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe4b5 });
+    const beaconMat = new THREE.MeshBasicMaterial({ color: 0xf472b6 });
+
+    const roadsideProps: Array<{ mesh: THREE.Group; z: number; spacing: number }> = [];
+    for (let i = 0; i < 16; i++) {
+      const z = -i * 9.5;
+      const leftTree = buildPineTree(trunkMat, foliageMat, snowMat);
+      leftTree.position.set(-6.5 - Math.random() * 4.5, 0, z);
+      const scaleL = 0.85 + Math.random() * 0.55;
+      leftTree.scale.setScalar(scaleL);
+      scene.add(leftTree);
+      roadsideProps.push({ mesh: leftTree, z, spacing: 152 });
+
+      const rightTree = buildPineTree(trunkMat, foliageMat, snowMat);
+      rightTree.position.set(6.5 + Math.random() * 4.5, 0, z - 4);
+      const scaleR = 0.85 + Math.random() * 0.55;
+      rightTree.scale.setScalar(scaleR);
+      scene.add(rightTree);
+      roadsideProps.push({ mesh: rightTree, z: z - 4, spacing: 152 });
+
+      if (i % 2 === 0) {
+        const side = i % 4 === 0 ? -4.7 : 4.7;
+        const lamp = buildStreetLamp(poleMat, bulbMat, side);
+        lamp.position.set(side, 0, z);
+        scene.add(lamp);
+        roadsideProps.push({ mesh: lamp, z, spacing: 152 });
+      }
+    }
+
+    const arches: THREE.Group[] = [];
+    for (let i = 0; i < 3; i++) {
+      const arch = buildOverheadArch(poleMat, beaconMat);
+      arch.position.set(0, 0, -28 - i * 48);
+      scene.add(arch);
+      arches.push(arch);
+    }
+
+    // Distant rotating wind turbine silhouettes
+    const turbines: Array<{ rotor: THREE.Group }> = [];
+    [-18, 20].forEach((tx, idx) => {
+      const tg = new THREE.Group();
+      tg.position.set(tx, 0, -68 - idx * 14);
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.36, 14, 8), poleMat);
+      tower.position.y = 7;
+      const rotor = new THREE.Group();
+      rotor.position.set(0, 14, 0.35);
+      for (let b = 0; b < 3; b++) {
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.24, 4.6, 0.06), snowMat);
+        blade.position.y = 2.3;
+        const pivot = new THREE.Group();
+        pivot.rotation.z = (b * Math.PI * 2) / 3;
+        pivot.add(blade);
+        rotor.add(pivot);
+      }
+      tg.add(tower, rotor);
+      scene.add(tg);
+      turbines.push({ rotor });
+    });
+
+    // Atmospheric Falling 3D Snow / Speed Motes
+    const moteCount = 160;
+    const motePos = new Float32Array(moteCount * 3);
+    for (let i = 0; i < moteCount; i++) {
+      motePos[i * 3] = (Math.random() - 0.5) * 26;
+      motePos[i * 3 + 1] = 0.5 + Math.random() * 11;
+      motePos[i * 3 + 2] = -Math.random() * 75;
+    }
+    const moteGeo = new THREE.BufferGeometry();
+    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+    const motes = new THREE.Points(
+      moteGeo,
+      new THREE.PointsMaterial({ color: 0xf5f5f7, size: 0.12, transparent: true, opacity: 0.65 })
+    );
+    scene.add(motes);
+
+    // Jerboa Hero
     const jerboa = buildJerboaMesh();
     scene.add(jerboa.group);
 
-    // Obstacles & Coins pools
-    const crateGeo = new THREE.BoxGeometry(1.45, 1.15, 1.35);
-    const crateMat = new THREE.MeshStandardMaterial({
-      color: 0x27272e,
-      roughness: 0.42,
-      metalness: 0.35,
-    });
-    const stripeMat = new THREE.MeshStandardMaterial({
-      color: 0xf5f5f7,
-      roughness: 0.3,
-      metalness: 0.2,
-    });
+    // Dust Burst Particles on jump/landing
+    const dustCount = 18;
+    const dustPos = new Float32Array(dustCount * 3);
+    const dustVel: Array<{ vx: number; vy: number; vz: number }> = Array.from({ length: dustCount }, () => ({
+      vx: 0,
+      vy: 0,
+      vz: 0,
+    }));
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+    const dustMat = new THREE.PointsMaterial({ color: 0xf5f5f7, size: 0.16, transparent: true, opacity: 0 });
+    const dustPoints = new THREE.Points(dustGeo, dustMat);
+    scene.add(dustPoints);
+    let dustLife = 0;
 
-    const coinGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.1, 20);
-    coinGeo.rotateX(Math.PI / 2);
-    const goldMat = new THREE.MeshStandardMaterial({
-      color: 0xf5c451,
-      roughness: 0.18,
-      metalness: 0.92,
+    const triggerDustBurst = (x: number) => {
+      dustLife = 0.45;
+      dustMat.opacity = 0.85;
+      for (let i = 0; i < dustCount; i++) {
+        dustPos[i * 3] = x + (Math.random() - 0.5) * 0.4;
+        dustPos[i * 3 + 1] = 0.12;
+        dustPos[i * 3 + 2] = (Math.random() - 0.5) * 0.4;
+        dustVel[i] = {
+          vx: (Math.random() - 0.5) * 3.2,
+          vy: 1.2 + Math.random() * 2.2,
+          vz: 1.5 + Math.random() * 2.5,
+        };
+      }
+      dustGeo.attributes.position.needsUpdate = true;
+    };
+
+    // Obstacles & Coins pools
+    const hazardTex = createHazardTexture(maxAniso);
+    const barrierGeo = new THREE.BoxGeometry(1.52, 1.05, 0.72);
+    const barrierMat = new THREE.MeshStandardMaterial({
+      map: hazardTex,
+      roughness: 0.4,
+      metalness: 0.25,
     });
+    const crateGeo = new THREE.BoxGeometry(1.42, 1.18, 1.32);
+    const crateMat = new THREE.MeshStandardMaterial({ color: 0x262832, roughness: 0.42, metalness: 0.35 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f7, roughness: 0.3, metalness: 0.2 });
+
+    const coinGeo = new THREE.CylinderGeometry(0.44, 0.44, 0.11, 22);
+    coinGeo.rotateX(Math.PI / 2);
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xf5c451, roughness: 0.16, metalness: 0.92 });
+    const gemGeo = new THREE.OctahedronGeometry(0.42, 0);
     const pinkBonusMat = new THREE.MeshStandardMaterial({
       color: 0xf472b6,
-      roughness: 0.25,
+      roughness: 0.2,
       metalness: 0.45,
-      emissive: 0x4b1230,
-      emissiveIntensity: 0.5,
+      emissive: 0x5c1439,
+      emissiveIntensity: 0.6,
     });
 
     interface Entity {
@@ -468,7 +767,6 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
 
     const entities: Entity[] = [];
     const spawnPool = () => {
-      // Clear previous
       for (const e of entities) scene.remove(e.mesh);
       entities.length = 0;
 
@@ -477,22 +775,36 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
         const isPink = i === 11;
         const group = new THREE.Group();
 
-        if (isCoin) {
-          const coin = new THREE.Mesh(coinGeo, isPink ? pinkBonusMat : goldMat);
-          coin.position.y = 0.72;
+        if (isPink) {
+          const gem = new THREE.Mesh(gemGeo, pinkBonusMat);
+          gem.position.y = 0.82;
+          gem.castShadow = !isSoftwareGl;
+          group.add(gem);
+        } else if (isCoin) {
+          const coin = new THREE.Mesh(coinGeo, goldMat);
+          coin.position.y = 0.74;
           coin.castShadow = !isSoftwareGl;
           group.add(coin);
+        } else if (i % 4 === 0) {
+          const barrier = new THREE.Mesh(barrierGeo, barrierMat);
+          barrier.position.y = 0.54;
+          barrier.castShadow = !isSoftwareGl;
+          const postL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.2, 0.14), trimMat);
+          postL.position.set(-0.7, 0.6, 0);
+          const postR = postL.clone();
+          postR.position.x = 0.7;
+          group.add(barrier, postL, postR);
         } else {
           const box = new THREE.Mesh(crateGeo, crateMat);
-          box.position.y = 0.58;
+          box.position.y = 0.59;
           box.castShadow = !isSoftwareGl;
-          const trim = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.14, 1.38), stripeMat);
-          trim.position.y = 0.95;
+          const trim = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.14, 1.36), trimMat);
+          trim.position.y = 0.96;
           group.add(box, trim);
         }
 
         const lane = Math.floor(Math.random() * 3);
-        const z = -22 - i * 10.5;
+        const z = -24 - i * 10.5;
         group.position.set(LANE_X[lane], 0, z);
         scene.add(group);
         entities.push({
@@ -510,11 +822,10 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
       try {
         renderer.compile(scene, camera);
       } catch {
-        // Proceed cleanly if pre-compile fails
+        // Proceed
       }
     }
 
-    // Touch swipe & tap-to-jump detection (plus desktop click-to-jump)
     let touchStartX = 0;
     let touchStartY = 0;
     let handledTouch = false;
@@ -558,16 +869,15 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
     window.addEventListener('resize', onResize);
     const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
     resizeObserver?.observe(container);
-    // Sync size once layout settles
     requestAnimationFrame(onResize);
 
-    // Game simulation state
-    let speed = 15.5;
+    let speed = 15.8;
     let distAcc = 0;
     let coinAcc = 0;
     let bonusScoreAcc = 0;
     let dead = false;
     let animPhase = 0;
+    let elapsed = 0;
     let hudSyncTimer = 0;
     let lastTs = performance.now();
     let frameId = 0;
@@ -599,10 +909,18 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
       const now = performance.now();
       const dt = Math.min((now - lastTs) / 1000, 0.05);
       lastTs = now;
+      elapsed += dt;
+
+      // Sky & turbine ambient animations always keep world alive
+      skyMat.uniforms.uTime.value = elapsed;
+      stars.rotation.y += dt * 0.006;
+      for (const tb of turbines) {
+        tb.rotor.rotation.z -= dt * 1.4;
+      }
 
       if (controlsRef.current.restartFlag) {
         controlsRef.current.restartFlag = false;
-        speed = 15.5;
+        speed = 15.8;
         distAcc = 0;
         coinAcc = 0;
         bonusScoreAcc = 0;
@@ -613,25 +931,52 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
       }
 
       if (!dead) {
-        speed = Math.min(34, speed + dt * 0.42);
+        speed = Math.min(35, speed + dt * 0.42);
         distAcc += speed * dt;
-        animPhase += dt * (speed * 0.82);
+        animPhase += dt * (speed * 0.85);
 
-        // Scroll track texture
-        trackTex.offset.y -= (speed * dt) / 10.7;
+        // Scroll road texture
+        roadTex.offset.y -= (speed * dt) / 12.5;
 
-        // Scroll side pylons
-        for (let i = 0; i < pylonCount; i++) {
-          pylons.getMatrixAt(i, dummy.matrix);
-          dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale);
-          dummy.position.z += speed * dt;
-          if (dummy.position.z > 8) {
-            dummy.position.z -= 135;
-          }
-          dummy.updateMatrix();
-          pylons.setMatrixAt(i, dummy.matrix);
+        // Scroll road reflectors
+        for (let i = 0; i < reflectorCount; i++) {
+          reflectors.getMatrixAt(i, reflDummy.matrix);
+          reflDummy.matrix.decompose(reflDummy.position, reflDummy.quaternion, reflDummy.scale);
+          reflDummy.position.z += speed * dt;
+          if (reflDummy.position.z > 8) reflDummy.position.z -= 143;
+          reflDummy.updateMatrix();
+          reflectors.setMatrixAt(i, reflDummy.matrix);
         }
-        pylons.instanceMatrix.needsUpdate = true;
+        reflectors.instanceMatrix.needsUpdate = true;
+
+        // Scroll trees & streetlamps
+        for (const prop of roadsideProps) {
+          prop.z += speed * dt;
+          if (prop.z > 10) prop.z -= prop.spacing;
+          prop.mesh.position.z = prop.z;
+        }
+
+        // Scroll overhead arches
+        for (const arch of arches) {
+          arch.position.z += speed * dt;
+          if (arch.position.z > 10) arch.position.z -= 144;
+        }
+        beaconMat.color.setHSL(0.91, 0.8, 0.55 + Math.sin(elapsed * 5) * 0.2);
+
+        // Atmospheric snow motes streaming past player
+        const mp = moteGeo.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < moteCount; i++) {
+          let z = mp.getZ(i) + (speed * 1.15) * dt;
+          let y = mp.getY(i) - 1.6 * dt;
+          if (z > 6) {
+            z = -72 - Math.random() * 12;
+            y = 1 + Math.random() * 10;
+          }
+          if (y < 0.2) y = 10;
+          mp.setY(i, y);
+          mp.setZ(i, z);
+        }
+        mp.needsUpdate = true;
 
         // Smooth lane damping & banking tilt
         const targetX = LANE_X[controlsRef.current.lane];
@@ -640,12 +985,12 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
         const lateralVel = (jerboa.group.position.x - prevX) / Math.max(dt, 0.001);
         jerboa.group.rotation.z = THREE.MathUtils.damp(
           jerboa.group.rotation.z,
-          THREE.MathUtils.clamp(-lateralVel * 0.035, -0.32, 0.32),
+          THREE.MathUtils.clamp(-lateralVel * 0.036, -0.34, 0.34),
           12,
           dt
         );
 
-        // Vertical jump physics
+        // Jump arc & landing dust
         if (!controlsRef.current.onGround) {
           jerboa.group.position.y += controlsRef.current.vy * dt;
           controlsRef.current.vy -= 30 * dt;
@@ -653,25 +998,43 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
             jerboa.group.position.y = 0;
             controlsRef.current.vy = 0;
             controlsRef.current.onGround = true;
+            triggerDustBurst(jerboa.group.position.x);
           }
         }
 
-        // Jerboa bounding hop & ear/tail animation
-        const hopBounce = controlsRef.current.onGround ? Math.abs(Math.sin(animPhase)) * 0.16 : 0;
-        jerboa.group.children[0].position.y = 0.62 + hopBounce;
-        const legSwing = Math.sin(animPhase) * 0.55;
+        // Expressive Jerboa hopping kinematics
+        const hopBounce = controlsRef.current.onGround ? Math.abs(Math.sin(animPhase)) * 0.17 : 0;
+        jerboa.torso.position.y = 0.62 + hopBounce;
+        jerboa.headGroup.position.y = 0.94 + hopBounce * 0.85;
+        jerboa.headGroup.rotation.x = Math.sin(animPhase) * 0.08;
+        const legSwing = Math.sin(animPhase) * 0.62;
         jerboa.leftLeg.rotation.x = legSwing;
-        jerboa.rightLeg.rotation.x = -legSwing * 0.6;
-        jerboa.tailGroup.rotation.x = Math.sin(animPhase * 0.8) * 0.14;
-        jerboa.ears[0].rotation.x = -0.18 + Math.sin(animPhase) * 0.12;
-        jerboa.ears[1].rotation.x = -0.18 + Math.cos(animPhase) * 0.12;
+        jerboa.rightLeg.rotation.x = -legSwing * 0.65;
+        jerboa.tailGroup.rotation.x = Math.sin(animPhase * 0.8) * 0.16;
+        jerboa.tailGroup.rotation.y = Math.cos(animPhase * 0.5) * 0.12;
+        jerboa.ears[0].rotation.x = -0.18 + Math.sin(animPhase) * 0.15;
+        jerboa.ears[1].rotation.x = -0.18 + Math.cos(animPhase) * 0.15;
+
+        // Dust particle update
+        if (dustLife > 0) {
+          dustLife -= dt;
+          dustMat.opacity = Math.max(0, dustLife * 1.8);
+          for (let i = 0; i < dustCount; i++) {
+            dustPos[i * 3] += dustVel[i].vx * dt;
+            dustPos[i * 3 + 1] += dustVel[i].vy * dt;
+            dustPos[i * 3 + 2] += dustVel[i].vz * dt;
+            dustVel[i].vy -= 6 * dt;
+          }
+          dustGeo.attributes.position.needsUpdate = true;
+        }
 
         // Move & collide entities
         for (const ent of entities) {
           ent.z += speed * dt;
           ent.mesh.position.z = ent.z;
           if (ent.kind !== 'obstacle') {
-            ent.mesh.rotation.y += dt * 3.5;
+            ent.mesh.rotation.y += dt * 3.8;
+            ent.mesh.position.y = Math.sin(elapsed * 4 + ent.z * 0.3) * 0.12;
           }
 
           if (ent.active && Math.abs(ent.z) < 0.95) {
@@ -688,7 +1051,7 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
                 callbacksRef.current.onRunFinished(finalDist, coinAcc);
               }
             } else {
-              if (dx < 0.95 && dy < 1.35) {
+              if (dx < 0.95 && dy < 1.38) {
                 ent.active = false;
                 ent.mesh.visible = false;
                 if (ent.kind === 'pink') {
@@ -699,15 +1062,15 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
                   bonusScoreAcc += 25;
                 }
                 setCoins(coinAcc);
+                triggerDustBurst(jerboa.group.position.x);
                 callbacksRef.current.onCoinPickupSound();
               }
             }
           }
 
-          // Recycle entity behind camera
           if (ent.z > 8) {
             const furthestZ = entities.reduce((min, o) => Math.min(min, o.z), -30);
-            ent.z = Math.min(-75, furthestZ - (8.5 + Math.random() * 5.5));
+            ent.z = Math.min(-78, furthestZ - (8.5 + Math.random() * 5.5));
             ent.lane = Math.floor(Math.random() * 3);
             ent.mesh.position.set(LANE_X[ent.lane], 0, ent.z);
             ent.active = true;
@@ -715,9 +1078,8 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
           }
         }
 
-        // Camera smooth chase & speed FOV
         camera.position.x = THREE.MathUtils.damp(camera.position.x, jerboa.group.position.x * 0.42, 7, dt);
-        const targetFov = 58 + (speed - 15.5) * 0.65;
+        const targetFov = 58 + (speed - 15.8) * 0.65;
         camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 4, dt);
         camera.updateProjectionMatrix();
 
@@ -759,7 +1121,8 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
           else m.material.dispose();
         }
       });
-      trackTex.dispose();
+      roadTex.dispose();
+      hazardTex.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
@@ -777,7 +1140,6 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
         aria-label="Тушканчик-Гонки 3D"
         className="animate-modal-in relative w-full h-full sm:max-w-4xl sm:h-[88vh] bg-[#0A0A0C] sm:border sm:border-white/[0.1] sm:rounded-3xl overflow-hidden flex flex-col"
       >
-        {/* Top Minimal HUD Bar (solid rgba, zero backdrop-blur over WebGL) */}
         <div className="absolute top-0 left-0 right-0 z-20 p-3.5 sm:p-5 flex items-center justify-between gap-3 pointer-events-none">
           <div className="flex items-center gap-3 bg-[#131316]/90 border border-white/[0.1] rounded-2xl px-4 py-2.5 pointer-events-auto">
             <div>
@@ -815,7 +1177,6 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
           </button>
         </div>
 
-        {/* Dedicated Three.js Canvas Mount */}
         <div ref={mountRef} className="flex-1 w-full h-full min-h-[300px] relative">
           {webglError && (
             <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[#0A0A0C]">
@@ -825,7 +1186,6 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
           )}
         </div>
 
-        {/* Bottom Touch Controls Dock (Mobile & Desktop) */}
         {!gameOver && !webglError && (
           <div className="absolute bottom-4 left-4 right-4 z-20 flex items-center justify-between gap-3 max-w-md mx-auto">
             <button
@@ -861,7 +1221,6 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
           </div>
         )}
 
-        {/* Game Over Overlay */}
         {gameOver && (
           <div className="absolute inset-0 z-30 bg-black/75 flex items-center justify-center p-5">
             <div className="animate-modal-in w-full max-w-sm bg-[#131316] border border-white/[0.1] rounded-3xl p-6 text-center space-y-5">

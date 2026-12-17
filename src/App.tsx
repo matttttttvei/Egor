@@ -19,6 +19,7 @@ import {
   INITIAL_CATALOG_ITEMS,
   INITIAL_TRANSACTIONS,
   PROMO_CODES,
+  SEED_COVER_MAP,
 } from './data/initialData';
 import {
   AppSettings,
@@ -78,9 +79,15 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('catalog');
   const [tabDirection, setTabDirection] = useState<'left' | 'right'>('right');
 
-  const [catalog, setCatalog] = useState<ProductItem[]>(() =>
-    readStorage(STORAGE_KEYS.catalog, INITIAL_CATALOG_ITEMS)
-  );
+  const [catalog, setCatalog] = useState<ProductItem[]>(() => {
+    const saved = readStorage(STORAGE_KEYS.catalog, INITIAL_CATALOG_ITEMS);
+    return saved.map((item) => {
+      if ((!item.images || item.images.length === 0) && SEED_COVER_MAP[item.id]) {
+        return { ...item, images: SEED_COVER_MAP[item.id] };
+      }
+      return item;
+    });
+  });
   const [balance, setBalance] = useState<number>(() =>
     readStorage(STORAGE_KEYS.balance, 26200)
   );

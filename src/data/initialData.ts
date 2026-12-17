@@ -1,6 +1,11 @@
 import { EgorBoutiqueItem, ProductItem, Transaction } from '../types';
 
-export const AVATAR_IMAGE = '/src/assets/images/egor_avatar_1797499744150.jpg';
+export const AVATAR_IMAGE = './src/assets/images/egor_avatar_1797499744150.jpg';
+
+export const SEED_COVER_MAP: Record<string, string[]> = {
+  'seed-wb-218493012': ['./src/assets/images/cover_ep133_sampler_1797509959790.jpg'],
+  'seed-ozon-1492038412': ['./src/assets/images/cover_nothing_ear_1797509960764.jpg'],
+};
 
 export const INITIAL_CATALOG_ITEMS: ProductItem[] = [
   {
@@ -11,7 +16,7 @@ export const INITIAL_CATALOG_ITEMS: ProductItem[] = [
     brand: 'Teenage Engineering',
     price: 34900,
     oldPrice: 41200,
-    images: [],
+    images: ['./src/assets/images/cover_ep133_sampler_1797509959790.jpg'],
     description:
       'Портативный сэмплер в индустриальном корпусе с механическими клавишами, 64 МБ памяти и встроенным секвенсором. Незаменим, чтобы записывать биты под звук метели.',
     specs: [
@@ -31,7 +36,7 @@ export const INITIAL_CATALOG_ITEMS: ProductItem[] = [
     brand: 'Nothing',
     price: 9490,
     oldPrice: 12990,
-    images: [],
+    images: ['./src/assets/images/cover_nothing_ear_1797509960764.jpg'],
     description:
       'Полупрозрачный корпус, активное шумоподавление до 45 дБ и поддержка LDAC. Идеально отсекают вопросы окружающих, зачем Егору розовый бархатный пиджак.',
     specs: [
@@ -81,7 +86,7 @@ export const EGOR_BOUTIQUE_ITEMS: EgorBoutiqueItem[] = [
     title: 'Костюм горничной «Версаль Монохром»',
     category: 'Классика бутика',
     price: 6900,
-    image: '/src/assets/images/egor_maid_classic_1797499743945.jpg',
+    image: './src/assets/images/egor_maid_classic_1797499743945.jpg',
     sizes: ['S', 'M', 'L', 'XL', 'На вырост'],
     description:
       'Строгий чёрно-белый силуэт с накрахмаленным фартуком и бантом на пояснице. Швейцарская точность складок для уборки в комнате и важных созвонов в Zoom.',
@@ -99,7 +104,7 @@ export const EGOR_BOUTIQUE_ITEMS: EgorBoutiqueItem[] = [
     title: 'Тактический костюм горничной «SpecOps Maid»',
     category: 'Индустриальный спецотряд',
     price: 14200,
-    image: '/src/assets/images/egor_maid_tactical_1797499743619.jpg',
+    image: './src/assets/images/egor_maid_tactical_1797499743619.jpg',
     sizes: ['M', 'L', 'XL', 'Броне-XL'],
     description:
       'Гибрид кружевного воротничка и нагрудной разгрузки с фастексами. В нагрудные карманы помещаются два энергетика, мультитул и пачка влажных салфеток.',
@@ -117,7 +122,7 @@ export const EGOR_BOUTIQUE_ITEMS: EgorBoutiqueItem[] = [
     title: 'Кружевной костюм горничной «Аристократ»',
     category: 'Вечерняя коллекция',
     price: 8900,
-    customVisualType: 'lace-maid',
+    image: './src/assets/images/cover_lace_maid_1797509961346.jpg',
     sizes: ['S', 'M', 'L', 'На вырост'],
     description:
       'Облегчённая модель с двойным французским кружевом по подолу и воротнику-стойкой. Поставляется в фирменной чёрной коробке без опознавательных знаков.',
@@ -135,7 +140,7 @@ export const EGOR_BOUTIQUE_ITEMS: EgorBoutiqueItem[] = [
     title: 'Розовый бархатный костюм «Фуксия Люкс»',
     category: 'Главный акцент сезона',
     price: 19900,
-    image: '/src/assets/images/egor_pink_suit_1797499742945.jpg',
+    image: './src/assets/images/egor_pink_suit_1797499742945.jpg',
     sizes: ['S', 'M', 'L', 'XL'],
     description:
       'Единственное яркое пятно в радиусе пяти километров. Двубортный плюшевый пиджак и брюки цвета экстремальной фуксии для похода за хлебом или на совет директоров.',
@@ -153,7 +158,7 @@ export const EGOR_BOUTIQUE_ITEMS: EgorBoutiqueItem[] = [
     title: 'Кошачьи ушки «Мяу-Тактикал Ti»',
     category: 'Аксессуар',
     price: 2400,
-    image: '/src/assets/images/egor_cat_ears_1797499741381.jpg',
+    image: './src/assets/images/egor_cat_ears_1797499741381.jpg',
     sizes: ['One Size', 'На любую голову'],
     description:
       'Ободок из матового чёрного велюра с застёжкой из шлифованного титана. Улучшают приём Wi-Fi на 0% и настроение всей компании на 200%.',
@@ -171,7 +176,7 @@ export const EGOR_BOUTIQUE_ITEMS: EgorBoutiqueItem[] = [
     title: 'Полосатые чулки с бантами «AW26»',
     category: 'Аксессуар',
     price: 1850,
-    image: '/src/assets/images/egor_thigh_highs_1797499741853.jpg',
+    image: './src/assets/images/egor_thigh_highs_1797499741853.jpg',
     sizes: ['39–43', '43–46 (Егор Edition)'],
     description:
       'Хлопковые гольфы выше колена в контрастную зебру с атласными бантами. Обеспечивают +15 к скорости кодинга и +30 к теплоизоляции зимой.',
