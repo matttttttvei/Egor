@@ -33,6 +33,7 @@ import {
   UserProfile,
 } from './types';
 import { playCoinPing, playSuccessChime, playUiClick } from './utils/audio';
+import { prefetchCustomModels } from './utils/modelAssetLoader';
 
 const STORAGE_KEYS = {
   catalog: 'archive_mp_catalog_v1',
@@ -118,6 +119,13 @@ export default function App() {
   const [jerboaOpen, setJerboaOpen] = useState(false);
   const [boutiqueOpen, setBoutiqueOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      prefetchCustomModels();
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // Persist to localStorage
   useEffect(() => {

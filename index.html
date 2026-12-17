@@ -37,11 +37,14 @@
           if (window.__ARCHIVE_VITE_BOOTED__) return;
           var root = document.getElementById('root');
           if (!root || root.childElementCount > 0) return;
+          var failedSrc = mod.getAttribute('src') || '/src/main.tsx';
           root.innerHTML =
             '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;">' +
-            '<div style="max-width:440px;background:#131316;border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:24px;">' +
+            '<div style="max-width:460px;background:#131316;border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:24px;">' +
             '<div style="font-size:16px;font-weight:600;margin-bottom:8px;">Требуется сборка Vite</div>' +
-            '<div style="font-size:13px;color:#8E8E93;line-height:1.5;">Откройте настройки репозитория GitHub: <b>Settings → Pages → Source</b> и выберите <b>GitHub Actions</b>.</div>' +
+            '<div style="font-size:13px;color:#8E8E93;line-height:1.55;">Не удалось загрузить: <code style="color:#F5F5F7;">' +
+            failedSrc +
+            '</code><br/><br/>1. Откройте <b>Settings → Pages → Source</b> и выберите <b>GitHub Actions</b>.<br/>2. После этого откройте вкладку <b>Actions → Deploy to GitHub Pages</b> и нажмите <b>Run workflow</b> (или отправьте новый коммит).</div>' +
             '</div></div>';
         });
       })();

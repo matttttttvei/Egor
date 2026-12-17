@@ -20,6 +20,7 @@ import {
   buildWindTurbine,
 } from '../utils/jerboaBuilders';
 import { LoadedFbxRival, RivalAnimRole, tryLoadRivalFbx } from '../utils/rivalFbxLoader';
+import { LoadedCustomJerboa, tryLoadJerboaModel } from '../utils/modelAssetLoader';
 import grassSpriteImg from '../assets/images/sprite_grass_tuft_1797525431948.jpg';
 import bushSpriteImg from '../assets/images/sprite_steppe_bush_1797525432065.jpg';
 import signSpriteImg from '../assets/images/sprite_road_sign_1797525433410.jpg';
@@ -155,6 +156,7 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
   const [speedKmh, setSpeedKmh] = useState(28);
   const [coins, setCoins] = useState(0);
   const [gameOver, setGameOver] = useState(false);
+  const [modelsReady, setModelsReady] = useState(false);
   const [webglError, setWebglError] = useState(false);
   const [fogStrength, setFogStrength] = useState<number>(() => {
     try {
@@ -228,6 +230,7 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
     if (!container) return;
 
     setWebglError(false);
+    setModelsReady(false);
     controlsRef.current = { lane: 1, vy: 0, onGround: true, restartFlag: false };
     setScore(0);
     setDistance(0);
@@ -701,11 +704,13 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
       depthWrite: false,
     });
 
-    // Jerboa Hero
+    // Jerboa Hero (procedural baseline immediately + optional custom .zip/.gltf/.glb/.fbx from /public/models/jerboa/)
+    const jerboaContainer = new THREE.Group();
     const jerboa = buildJerboaMesh();
-    scene.add(jerboa.group);
+    jerboaContainer.add(jerboa.group);
+    scene.add(jerboaContainer);
 
-    // Human Rival Intro Runner (procedural 3D runner immediately + optional FBX model/animations from /public/models/rival/)
+    // Human Rival Intro Runner (procedural 3D runner immediately + optional FBX/GLTF/ZIP model from /public/models/rival/)
     const rivalContainer = new THREE.Group();
     rivalContainer.position.set(-1.35, 0, 1.85);
     rivalContainer.rotation.y = Math.PI;
@@ -719,8 +724,11 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
     rivalFaceLight.position.set(-1.35, 2.05, 3.2);
     scene.add(rivalFaceLight);
 
+    let customJerboa: LoadedCustomJerboa | null = null;
     let fbxRival: LoadedFbxRival | null = null;
     let activeFbxRole: RivalAnimRole | null = null;
+    let activeFbxAction: THREE.AnimationAction | null = null;
+    let simReady = false;
 
     const setFbxAnimRole = (role: RivalAnimRole, timeScale = 1) => {
       if (!fbxRival) return;
@@ -735,28 +743,81 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
           : timeScale;
 
       targetAction.setEffectiveTimeScale(resolvedScale);
-      if (activeFbxRole === role && targetAction.isRunning()) return;
+      if (activeFbxAction === targetAction && targetAction.isRunning()) {
+        activeFbxRole = role;
+        return;
+      }
 
-      const prevAction = activeFbxRole ? fbxRival.actions[activeFbxRole] : undefined;
+      const prevAction = activeFbxAction;
       targetAction.reset().setEffectiveWeight(1).play();
       if (prevAction && prevAction !== targetAction) {
         prevAction.crossFadeTo(targetAction, 0.22, false);
       }
+      activeFbxAction = targetAction;
       activeFbxRole = role;
     };
 
-    void tryLoadRivalFbx(!isSoftwareGl).then((loaded) => {
-      if (!loaded) return;
-      if (cancelled) {
-        loaded.dispose();
+    const modelsLoadPromise = Promise.allSettled([
+      tryLoadJerboaModel(!isSoftwareGl),
+      tryLoadRivalFbx(!isSoftwareGl),
+    ]);
+
+    let modelsApplied = false;
+    const applyLoadedModels = (
+      loadedJerboa: LoadedCustomJerboa | null,
+      loadedRival: LoadedFbxRival | null
+    ) => {
+      if (modelsApplied) {
+        loadedJerboa?.dispose();
+        loadedRival?.dispose();
         return;
       }
-      fbxRival = loaded;
-      proceduralRival.group.visible = false;
-      rivalContainer.add(loaded.root);
-      activeFbxRole = null;
-      setFbxAnimRole('run', 1.25);
+      modelsApplied = true;
+      if (loadedJerboa) {
+        customJerboa = loadedJerboa;
+        jerboa.group.visible = false;
+        jerboaContainer.add(loadedJerboa.root);
+      }
+      if (loadedRival) {
+        fbxRival = loadedRival;
+        proceduralRival.group.visible = false;
+        rivalContainer.add(loadedRival.root);
+        activeFbxRole = null;
+        activeFbxAction = null;
+        setFbxAnimRole('run', 1.25);
+      }
+      if ((loadedJerboa || loadedRival) && !isSoftwareGl) {
+        try {
+          renderer.compile(scene, camera);
+        } catch {
+          // Proceed
+        }
+      }
+    };
+
+    void modelsLoadPromise.then(([jerboaRes, rivalRes]) => {
+      const loadedJerboa = jerboaRes.status === 'fulfilled' ? jerboaRes.value : null;
+      const loadedRival = rivalRes.status === 'fulfilled' ? rivalRes.value : null;
+      if (cancelled) {
+        loadedJerboa?.dispose();
+        loadedRival?.dispose();
+        return;
+      }
+      applyLoadedModels(loadedJerboa, loadedRival);
+      if (!simReady) {
+        lastTs = performance.now();
+        simReady = true;
+        setModelsReady(true);
+      }
     });
+
+    const safetyTimeoutId = window.setTimeout(() => {
+      if (!cancelled && !simReady) {
+        lastTs = performance.now();
+        simReady = true;
+        setModelsReady(true);
+      }
+    }, 12000);
 
     // Zero-allocation Snow Dust Burst Particles (kept visible during renderer.compile to avoid shader hitch)
     const dustCount = 18;
@@ -1326,15 +1387,20 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
       const amberPulse = 0.5 + Math.cos(elapsed * 5.2) * 0.45;
       amberBeaconMat.color.setRGB(1.0, 0.58 + amberPulse * 0.25, 0.08);
 
-      if (controlsRef.current.restartFlag) {
+      if (simReady && controlsRef.current.restartFlag) {
         controlsRef.current.restartFlag = false;
         speed = 15.8;
         distAcc = 0;
         coinAcc = 0;
         bonusScoreAcc = 0;
         dead = false;
-        jerboa.group.position.set(0, 0, 0);
-        jerboa.group.rotation.set(0, 0, 0);
+        jerboaContainer.position.set(0, 0, 0);
+        jerboaContainer.rotation.set(0, 0, 0);
+        if (customJerboa) {
+          customJerboa.root.position.set(0, 0, 0);
+          customJerboa.root.rotation.set(0, 0, 0);
+          customJerboa.resetAnimation();
+        }
         rivalTimer = 0;
         rivalActive = true;
         rivalX = -1.35;
@@ -1346,6 +1412,7 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
         rivalFaceLight.intensity = 5.5;
         rivalFaceLight.position.set(rivalX, 2.05, rivalZ + 1.45);
         activeFbxRole = null;
+        activeFbxAction = null;
         setFbxAnimRole('run', 1.25);
         if (speechBubbleRef.current) {
           speechBubbleRef.current.style.display = 'none';
@@ -1353,7 +1420,7 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
         spawnPool();
       }
 
-      if (!dead) {
+      if (simReady && !dead) {
         speed = Math.min(32, speed + dt * 0.2);
         distAcc += speed * dt;
         animPhase += dt * (speed * 0.85);
@@ -1433,41 +1500,60 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
 
         // Smooth lane damping & banking tilt
         const targetX = LANE_X[controlsRef.current.lane];
-        const prevX = jerboa.group.position.x;
-        jerboa.group.position.x = THREE.MathUtils.damp(prevX, targetX, 15, dt);
-        const lateralVel = (jerboa.group.position.x - prevX) / Math.max(dt, 0.001);
-        jerboa.group.rotation.z = THREE.MathUtils.damp(
-          jerboa.group.rotation.z,
+        const prevX = jerboaContainer.position.x;
+        jerboaContainer.position.x = THREE.MathUtils.damp(prevX, targetX, 15, dt);
+        const lateralVel = (jerboaContainer.position.x - prevX) / Math.max(dt, 0.001);
+        jerboaContainer.rotation.z = THREE.MathUtils.damp(
+          jerboaContainer.rotation.z,
           THREE.MathUtils.clamp(-lateralVel * 0.036, -0.34, 0.34),
           12,
           dt
         );
-        heroFillLight.position.x = jerboa.group.position.x * 0.6;
+        heroFillLight.position.x = jerboaContainer.position.x * 0.6;
 
         // Jump arc & landing dust
         if (!controlsRef.current.onGround) {
-          jerboa.group.position.y += controlsRef.current.vy * dt;
+          jerboaContainer.position.y += controlsRef.current.vy * dt;
           controlsRef.current.vy -= 30 * dt;
-          if (jerboa.group.position.y <= 0) {
-            jerboa.group.position.y = 0;
+          if (jerboaContainer.position.y <= 0) {
+            jerboaContainer.position.y = 0;
             controlsRef.current.vy = 0;
             controlsRef.current.onGround = true;
-            triggerDustBurst(jerboa.group.position.x);
+            triggerDustBurst(jerboaContainer.position.x);
           }
         }
 
-        // Expressive Jerboa hopping kinematics
-        const hopBounce = controlsRef.current.onGround ? Math.abs(Math.sin(animPhase)) * 0.17 : 0;
-        jerboa.torso.position.y = 0.62 + hopBounce;
-        jerboa.headGroup.position.y = 0.94 + hopBounce * 0.85;
-        jerboa.headGroup.rotation.x = Math.sin(animPhase) * 0.08;
-        const legSwing = Math.sin(animPhase) * 0.62;
-        jerboa.leftLeg.rotation.x = legSwing;
-        jerboa.rightLeg.rotation.x = -legSwing * 0.65;
-        jerboa.tailGroup.rotation.x = Math.sin(animPhase * 0.8) * 0.16;
-        jerboa.tailGroup.rotation.y = Math.cos(animPhase * 0.5) * 0.12;
-        jerboa.ears[0].rotation.x = -0.18 + Math.sin(animPhase) * 0.15;
-        jerboa.ears[1].rotation.x = -0.18 + Math.cos(animPhase) * 0.15;
+        // Custom GLTF/GLB/FBX Jerboa animation or procedural hopping kinematics
+        if (customJerboa) {
+          if (customJerboa.mixer && customJerboa.hasAnimation) {
+            const animSpeedFactor = controlsRef.current.onGround
+              ? THREE.MathUtils.clamp(speed / 15.8, 0.9, 1.45)
+              : 0.65;
+            customJerboa.mixer.update(dt * animSpeedFactor);
+            customJerboa.root.position.y = 0;
+            customJerboa.root.rotation.x = controlsRef.current.onGround
+              ? 0
+              : THREE.MathUtils.clamp(controlsRef.current.vy * 0.025, -0.22, 0.22);
+          } else {
+            const hopBounce = controlsRef.current.onGround ? Math.abs(Math.sin(animPhase)) * 0.22 : 0;
+            customJerboa.root.position.y = hopBounce;
+            customJerboa.root.rotation.x = controlsRef.current.onGround
+              ? Math.sin(animPhase * 2) * 0.06
+              : THREE.MathUtils.clamp(controlsRef.current.vy * 0.03, -0.28, 0.28);
+          }
+        } else {
+          const hopBounce = controlsRef.current.onGround ? Math.abs(Math.sin(animPhase)) * 0.17 : 0;
+          jerboa.torso.position.y = 0.62 + hopBounce;
+          jerboa.headGroup.position.y = 0.94 + hopBounce * 0.85;
+          jerboa.headGroup.rotation.x = Math.sin(animPhase) * 0.08;
+          const legSwing = Math.sin(animPhase) * 0.62;
+          jerboa.leftLeg.rotation.x = legSwing;
+          jerboa.rightLeg.rotation.x = -legSwing * 0.65;
+          jerboa.tailGroup.rotation.x = Math.sin(animPhase * 0.8) * 0.16;
+          jerboa.tailGroup.rotation.y = Math.cos(animPhase * 0.5) * 0.12;
+          jerboa.ears[0].rotation.x = -0.18 + Math.sin(animPhase) * 0.15;
+          jerboa.ears[1].rotation.x = -0.18 + Math.cos(animPhase) * 0.15;
+        }
 
         // Zero-allocation dust particle update
         if (dustLife > 0) {
@@ -1647,8 +1733,8 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
           // Asymmetric jerboa torso Z-bounds [-0.42, +0.28] prevent hitting trailing air behind passed obstacles
           const zOverlap = ent.z + ent.halfZ > -0.42 && ent.z - ent.halfZ < 0.28;
           if (ent.active && zOverlap) {
-            const dx = Math.abs(jerboa.group.position.x - LANE_X[ent.lane]);
-            const dy = jerboa.group.position.y;
+            const dx = Math.abs(jerboaContainer.position.x - LANE_X[ent.lane]);
+            const dy = jerboaContainer.position.y;
 
             if (ent.kind === 'obstacle') {
               if (dx < 0.78 && dy < ent.hitHeight) {
@@ -1671,7 +1757,7 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
                   bonusScoreAcc += 25;
                 }
                 setCoins(coinAcc);
-                triggerDustBurst(jerboa.group.position.x);
+                triggerDustBurst(jerboaContainer.position.x);
                 callbacksRef.current.onCoinPickupSound();
               }
             }
@@ -1775,7 +1861,13 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
             rivalTimer < 1.25 ? 2.5 : rivalTimer < 5.15 ? 6.2 : Math.max(0, 6.2 * (1 - (rivalTimer - 5.15) * 1.4));
 
           if (fbxRival) {
-            fbxRival.mixer.update(dt);
+            if (fbxRival.hasAnyAnimation) {
+              fbxRival.mixer.update(dt);
+            } else {
+              const rPhase = rivalTimer * strideSpeed * strideDir;
+              fbxRival.root.position.y = Math.abs(Math.cos(rPhase)) * 0.08;
+              fbxRival.root.rotation.x = strideDir > 0 ? 0.1 : -0.05;
+            }
           } else {
             const rPhase = rivalTimer * strideSpeed * strideDir;
             const swing = Math.sin(rPhase);
@@ -1849,7 +1941,7 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
           }
         }
 
-        camera.position.x = THREE.MathUtils.damp(camera.position.x, jerboa.group.position.x * 0.42, 7, dt);
+        camera.position.x = THREE.MathUtils.damp(camera.position.x, jerboaContainer.position.x * 0.42, 7, dt);
         const targetFov = 58 + (speed - 15.8) * 0.58;
         const nextFov = THREE.MathUtils.damp(camera.fov, targetFov, 4, dt);
         if (Math.abs(nextFov - camera.fov) > 0.004) {
@@ -1882,6 +1974,7 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
       cancelled = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      clearTimeout(safetyTimeoutId);
       resizeObserver?.disconnect();
       window.removeEventListener('resize', onResize);
       renderer.domElement.removeEventListener('touchstart', onTouchStart);
@@ -1889,6 +1982,7 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
       renderer.domElement.removeEventListener('mousedown', onMouseDown);
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
 
+      customJerboa?.dispose();
       fbxRival?.dispose();
       const disposedGeos = new Set<THREE.BufferGeometry>();
       const disposedMats = new Set<THREE.Material>();
@@ -2018,6 +2112,14 @@ export const JerboaGameModal: React.FC<JerboaGameModalProps> = ({
               />
             </div>
           </div>
+          {!modelsReady && !webglError && (
+            <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+              <div className="bg-[#131316]/90 border border-white/[0.1] rounded-2xl px-4 py-2.5 flex items-center gap-2.5 shadow-xl">
+                <div className="w-3.5 h-3.5 rounded-full border-2 border-[#F472B6] border-t-transparent animate-spin" />
+                <span className="text-xs font-medium text-[#F5F5F7]">Загрузка 3D-моделей…</span>
+              </div>
+            </div>
+          )}
           {webglError && (
             <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[#0A0A0C]">
               <p className="text-sm font-semibold text-[#F5F5F7]">WebGL недоступен на этом устройстве</p>
