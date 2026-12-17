@@ -1,0 +1,168 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-canvas: #0A0A0C;
+  --bg-surface: #131316;
+  --bg-elevated: #1B1B1F;
+  --text-primary: #F5F5F7;
+  --text-muted: #8E8E93;
+  --border-hairline: rgba(255, 255, 255, 0.08);
+  --ease-swiss: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: "Manrope", -apple-system, BlinkMacSystemFont, sans-serif;
+  overscroll-behavior-y: contain;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.font-mono-tabular {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom GPU-only animations with cubic-bezier(0.22, 1, 0.36, 1) */
+@keyframes tabEnterRight {
+  from {
+    opacity: 0;
+    transform: translate3d(26px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes tabEnterLeft {
+  from {
+    opacity: 0;
+    transform: translate3d(-26px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes cardStaggerIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes modalScaleIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes sheetSlideUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 32px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes floatCredit {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.92);
+  }
+  20% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  80% {
+    opacity: 1;
+    transform: translate3d(0, -16px, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -28px, 0) scale(0.96);
+  }
+}
+
+.animate-tab-right {
+  animation: tabEnterRight 0.36s var(--ease-swiss) both;
+}
+
+.animate-tab-left {
+  animation: tabEnterLeft 0.36s var(--ease-swiss) both;
+}
+
+.animate-stagger {
+  animation: cardStaggerIn 0.4s var(--ease-swiss) both;
+}
+
+.animate-modal-in {
+  animation: modalScaleIn 0.34s var(--ease-swiss) both;
+}
+
+.animate-sheet-up {
+  animation: sheetSlideUp 0.36s var(--ease-swiss) both;
+}
+
+.animate-float-credit {
+  animation: floatCredit 1.6s var(--ease-swiss) both;
+}
+
+.tactile-btn {
+  transition: transform 0.16s var(--ease-swiss), background-color 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
+}
+
+.tactile-btn:active {
+  transform: scale(0.95);
+}
+
+/* Smooth scrollbar hiding where needed */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Custom dark minimal scrollbar on desktop */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #0A0A0C;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-tab-right,
+  .animate-tab-left,
+  .animate-stagger,
+  .animate-modal-in,
+  .animate-sheet-up {
+    animation: none !important;
+  }
+}

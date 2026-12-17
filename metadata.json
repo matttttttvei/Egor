@@ -1,0 +1,6 @@
+{
+  "name": "ARCHIVE — Личный маркетплейс",
+  "description": "Минималистичный личный маркетплейс с парсингом WB и Ozon, кошельком, ежедневными наградами, 3D-гонкой тушканчика и бутиком Егора Кишиченко.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
