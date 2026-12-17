@@ -15,9 +15,1094 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <style>
+      html, body {
+        margin: 0;
+        padding: 0;
+        background-color: #0A0A0C;
+        color: #F5F5F7;
+        font-family: "Manrope", -apple-system, BlinkMacSystemFont, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      /* Scoped standalone CSS (only active when opened directly without Vite) */
+      #root[data-standalone="true"] {
+        min-height: 100vh;
+        position: relative;
+        overflow-x: hidden;
+        --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      #root[data-standalone="true"] * {
+        box-sizing: border-box;
+      }
+      #root[data-standalone="true"] .sa-mono {
+        font-family: "JetBrains Mono", ui-monospace, monospace;
+        font-variant-numeric: tabular-nums;
+      }
+      #root[data-standalone="true"] .sa-snow {
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
+      }
+      #root[data-standalone="true"] .sa-shell {
+        position: relative;
+        z-index: 10;
+        max-width: 1024px;
+        margin: 0 auto;
+        padding: 20px 16px 116px;
+      }
+      #root[data-standalone="true"] .sa-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 18px;
+        margin-bottom: 22px;
+        border-bottom: 1px solid rgba(255,255,255,0.08);
+      }
+      #root[data-standalone="true"] .sa-brand {
+        background: none;
+        border: none;
+        color: #F5F5F7;
+        font-weight: 700;
+        font-size: 17px;
+        letter-spacing: 0.14em;
+        cursor: pointer;
+        padding: 0;
+      }
+      #root[data-standalone="true"] .sa-btn {
+        cursor: pointer;
+        touch-action: manipulation;
+        user-select: none;
+        transition: transform 0.16s var(--ease), background-color 0.18s ease, border-color 0.18s ease;
+        font-family: inherit;
+      }
+      #root[data-standalone="true"] .sa-btn:active {
+        transform: scale(0.95);
+      }
+      #root[data-standalone="true"] .sa-card {
+        background: #131316;
+        border: 1px solid rgba(255,255,255,0.08);
+        border-radius: 18px;
+      }
+      #root[data-standalone="true"] .sa-input {
+        width: 100%;
+        height: 46px;
+        padding: 0 14px;
+        border-radius: 12px;
+        background: #0A0A0C;
+        border: 1px solid rgba(255,255,255,0.1);
+        color: #F5F5F7;
+        font-size: 14px;
+        font-family: inherit;
+        outline: none;
+      }
+      #root[data-standalone="true"] .sa-input:focus {
+        border-color: rgba(255,255,255,0.32);
+      }
+      #root[data-standalone="true"] .sa-primary-btn {
+        height: 46px;
+        padding: 0 18px;
+        border-radius: 12px;
+        background: #F5F5F7;
+        color: #0A0A0C;
+        border: none;
+        font-weight: 600;
+        font-size: 13px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+      }
+      #root[data-standalone="true"] .sa-sec-btn {
+        height: 44px;
+        padding: 0 14px;
+        border-radius: 12px;
+        background: #1B1B1F;
+        color: #F5F5F7;
+        border: 1px solid rgba(255,255,255,0.08);
+        font-weight: 500;
+        font-size: 13px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+      }
+      #root[data-standalone="true"] .sa-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+      @media (min-width: 900px) {
+        #root[data-standalone="true"] .sa-grid {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+      }
+      #root[data-standalone="true"] .sa-nav {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 40;
+        background: rgba(10,10,12,0.92);
+        backdrop-filter: blur(12px);
+        border-top: 1px solid rgba(255,255,255,0.08);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+      }
+      #root[data-standalone="true"] .sa-nav-inner {
+        max-width: 560px;
+        margin: 0 auto;
+        height: 64px;
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        align-items: end;
+        padding: 0 8px;
+      }
+      #root[data-standalone="true"] .sa-nav-item {
+        background: none;
+        border: none;
+        color: #8E8E93;
+        min-height: 54px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        font-size: 10px;
+        font-weight: 500;
+      }
+      #root[data-standalone="true"] .sa-nav-item.active {
+        color: #F5F5F7;
+      }
+      #root[data-standalone="true"] .sa-wallet-fab {
+        width: 54px;
+        height: 54px;
+        margin-top: -20px;
+        border-radius: 16px;
+        background: #F5F5F7;
+        color: #0A0A0C;
+        border: 1px solid rgba(255,255,255,0.65);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      #root[data-standalone="true"] .sa-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        background: rgba(0,0,0,0.82);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+      }
+      #root[data-standalone="true"] .sa-toast-wrap {
+        position: fixed;
+        top: 14px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 70;
+        width: calc(100% - 32px);
+        max-width: 420px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        pointer-events: none;
+      }
+      @keyframes saSlideR { from { opacity: 0; transform: translate3d(24px,0,0); } to { opacity: 1; transform: translate3d(0,0,0); } }
+      @keyframes saSlideL { from { opacity: 0; transform: translate3d(-24px,0,0); } to { opacity: 1; transform: translate3d(0,0,0); } }
+      @keyframes saStagger { from { opacity: 0; transform: translate3d(0,14px,0) scale(0.985); } to { opacity: 1; transform: translate3d(0,0,0) scale(1); } }
+      @keyframes saModalIn { from { opacity: 0; transform: translate3d(0,16px,0) scale(0.96); } to { opacity: 1; transform: translate3d(0,0,0) scale(1); } }
+      .sa-anim-r { animation: saSlideR 0.34s var(--ease) both; }
+      .sa-anim-l { animation: saSlideL 0.34s var(--ease) both; }
+      .sa-stagger { animation: saStagger 0.38s var(--ease) both; }
+      .sa-modal-anim { animation: saModalIn 0.32s var(--ease) both; }
+    </style>
   </head>
   <body class="bg-[#0A0A0C] text-[#F5F5F7] antialiased selection:bg-[#F5F5F7] selection:text-[#0A0A0C]">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+
+    <!-- Standalone Vanilla JS fallback: activates automatically when opening index.html directly via file:// or without Vite -->
+    <script>
+      (function () {
+        function bootStandaloneIfNeeded() {
+          if (window.__ARCHIVE_VITE_BOOTED__) return;
+          var root = document.getElementById('root');
+          if (!root || root.childElementCount > 0) return;
+          root.setAttribute('data-standalone', 'true');
+
+          var KEYS = {
+            catalog: 'archive_mp_catalog_v1',
+            balance: 'archive_mp_balance_v1',
+            tx: 'archive_mp_tx_v1',
+            prize: 'archive_mp_prize_v1',
+            settings: 'archive_mp_settings_v1',
+            profile: 'archive_mp_profile_v1',
+            record: 'archive_mp_jerboa_record_v1'
+          };
+
+          function load(key, def) {
+            try {
+              var raw = localStorage.getItem(key);
+              return raw ? JSON.parse(raw) : def;
+            } catch (e) { return def; }
+          }
+          function save(key, val) {
+            try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+          }
+
+          var DEFAULT_CATALOG = [
+            {
+              id: 'seed-wb-218493012', sku: '218493012', platform: 'wildberries',
+              title: 'Компактный синтезатор-сэмплер EP-133 K.O. II', brand: 'Teenage Engineering',
+              price: 34900, oldPrice: 41200, images: [],
+              description: 'Портативный сэмплер в индустриальном корпусе с механическими клавишами и секвенсором.',
+              specs: [{ label: 'Артикул WB', value: '218493012' }, { label: 'Полифония', value: '12 моно' }, { label: 'Питание', value: '4xAAA / USB-C' }],
+              sourceUrl: 'https://www.wildberries.ru/catalog/218493012/detail.aspx'
+            },
+            {
+              id: 'seed-ozon-1492038412', sku: '1492038412', platform: 'ozon',
+              title: 'Беспроводные наушники Nothing Ear (a) Black', brand: 'Nothing',
+              price: 9490, oldPrice: 12990, images: [],
+              description: 'Полупрозрачный корпус, ANC 45 дБ и поддержка LDAC.',
+              specs: [{ label: 'Код Ozon', value: '1492038412' }, { label: 'Шумоподавление', value: '45 дБ' }, { label: 'Автономность', value: '42.5 ч' }],
+              sourceUrl: 'https://www.ozon.ru/product/besprovodnye-naushniki-nothing-ear-1492038412/'
+            }
+          ];
+
+          var EGOR_ITEMS = [
+            {
+              id: 'egor-maid-classic', sku: 'EG-MAID-01', title: 'Костюм горничной «Версаль Монохром»',
+              category: 'Классика бутика', price: 6900, image: './src/assets/images/egor_maid_classic_1797499743945.jpg',
+              sizes: ['S', 'M', 'L', 'XL', 'На вырост'],
+              description: 'Строгий чёрно-белый силуэт с накрахмаленным фартуком и бантом на пояснице.',
+              specs: [{ label: 'Уровень комфорта', value: '10/10' }, { label: 'Степень милоты', value: 'Критическая' }],
+              roflNote: 'Егор не снимает третьи сутки.'
+            },
+            {
+              id: 'egor-maid-tactical', sku: 'EG-SPEC-02', title: 'Тактический костюм горничной «SpecOps Maid»',
+              category: 'Индустриальный спецотряд', price: 14200, image: './src/assets/images/egor_maid_tactical_1797499743619.jpg',
+              sizes: ['M', 'L', 'XL', 'Броне-XL'],
+              description: 'Гибрид кружевного воротничка и нагрудной разгрузки с фастексами.',
+              specs: [{ label: 'Вместимость', value: '4 энергетика' }, { label: 'Защита от кринжа', value: '+100%' }],
+              roflNote: 'Готов к зачистке пыли до 2.4 м.'
+            },
+            {
+              id: 'egor-maid-lace', sku: 'EG-LACE-03', title: 'Кружевной костюм горничной «Аристократ»',
+              category: 'Вечерняя коллекция', price: 8900, customVisualType: 'lace-maid',
+              sizes: ['S', 'M', 'L', 'На вырост'],
+              description: 'Двойное французское кружево и чёрная коробка без опознавательных знаков.',
+              specs: [{ label: 'Уровень комфорта', value: '11/10' }, { label: 'Конспирация', value: 'Уровень 5' }],
+              roflNote: 'Курьер молча кивнул с уважением.'
+            },
+            {
+              id: 'egor-pink-suit', sku: 'EG-PINK-04', title: 'Розовый бархатный костюм «Фуксия Люкс»',
+              category: 'Главный акцент сезона', price: 19900, image: './src/assets/images/egor_pink_suit_1797499742945.jpg',
+              sizes: ['S', 'M', 'L', 'XL'],
+              description: 'Двубортный плюшевый пиджак и брюки цвета экстремальной фуксии.',
+              specs: [{ label: 'Заметность в метель', value: '100%' }, { label: 'Уверенность Егора', value: 'Зашкаливает' }],
+              roflNote: 'Даже светофоры зеленеют.'
+            },
+            {
+              id: 'egor-cat-ears', sku: 'EG-EARS-05', title: 'Кошачьи ушки «Мяу-Тактикал Ti»',
+              category: 'Аксессуар', price: 2400, image: './src/assets/images/egor_cat_ears_1797499741381.jpg',
+              sizes: ['One Size', 'На любую голову'],
+              description: 'Велюровые ушки с титановой застёжкой. Повышают настроение на 200%.',
+              specs: [{ label: 'Застёжка', value: 'Титан Grade 5' }, { label: 'Степень милоты', value: 'Необратимая' }],
+              roflNote: 'Обязательны в пункте выдачи.'
+            },
+            {
+              id: 'egor-thigh-highs', sku: 'EG-SOCK-06', title: 'Полосатые чулки с бантами «AW26»',
+              category: 'Аксессуар', price: 1850, image: './src/assets/images/egor_thigh_highs_1797499741853.jpg',
+              sizes: ['39–43', '43–46 (Егор Edition)'],
+              description: 'Гольфы в контрастную полоску с бантами. +24 FPS в коде.',
+              specs: [{ label: 'Уровень комфорта', value: '10/10' }, { label: 'Бонус к коду', value: '+24 FPS' }],
+              roflNote: 'Экипировка сеньора.'
+            }
+          ];
+
+          var DAILY_PRIZES = [
+            { day: 1, reward: 500, label: 'Базовый кэшбэк' },
+            { day: 2, reward: 750, label: 'Снежная дотация' },
+            { day: 3, reward: 1000, label: 'На кофе и круассан' },
+            { day: 4, reward: 1500, label: 'Доставка без очереди' },
+            { day: 5, reward: 2500, label: 'Фонд тушканчика' },
+            { day: 6, reward: 4000, label: 'Премия стиля' },
+            { day: 7, reward: 10000, label: 'Гран-при Егора' }
+          ];
+
+          var PROMOS = {
+            EGOR: { bonus: 3000, discountPct: 15, label: 'Фонд гардероба Егора: +3 000 ₽ и скидка 15%' },
+            TUSHKAN: { bonus: 1500, discountPct: 10, label: 'Спонсорство тушканчика: +1 500 ₽ и скидка 10%' },
+            MAID: { bonus: 2000, discountPct: 20, label: 'Спецпропуск горничной: +2 000 ₽ и скидка 20%' },
+            PINK: { bonus: 5000, discountPct: 25, label: 'Режим Фуксия: +5 000 ₽ и скидка 25%' }
+          };
+
+          var state = {
+            tab: 'catalog',
+            dir: 'right',
+            filter: 'all',
+            profileSub: 'topup',
+            walletMode: 'overview',
+            catalog: load(KEYS.catalog, DEFAULT_CATALOG),
+            balance: load(KEYS.balance, 26200),
+            tx: load(KEYS.tx, [{ id: 't1', title: 'Стартовый депозит', subtitle: 'Пополнение счёта', amount: 26200, createdAt: Date.now() }]),
+            prize: load(KEYS.prize, { currentDay: 1, lastClaimAt: null }),
+            settings: load(KEYS.settings, { snowEnabled: true, soundEnabled: true, compactCards: false }),
+            profile: load(KEYS.profile, { nickname: 'Егор Кишиченко', userId: 'ID-8841-MSK', activeDiscountPct: 0, usedPromos: [], egorWardrobeCount: 0 }),
+            record: load(KEYS.record, 140),
+            selectedProduct: null,
+            editingProduct: false,
+            boutiqueOpen: false,
+            jerboaOpen: false,
+            sizes: {},
+            toasts: []
+          };
+
+          var TAB_ORDER = ['catalog', 'prize', 'wallet', 'menu', 'profile'];
+
+          function persist() {
+            save(KEYS.catalog, state.catalog);
+            save(KEYS.balance, state.balance);
+            save(KEYS.tx, state.tx);
+            save(KEYS.prize, state.prize);
+            save(KEYS.settings, state.settings);
+            save(KEYS.profile, state.profile);
+            save(KEYS.record, state.record);
+          }
+
+          function fmt(n) {
+            return Number(n || 0).toLocaleString('ru-RU');
+          }
+
+          function esc(str) {
+            return String(str || '').replace(/[&<>"']/g, function (m) {
+              return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m];
+            });
+          }
+
+          function toast(title, detail) {
+            var id = Date.now() + Math.random();
+            state.toasts.push({ id: id, title: title, detail: detail });
+            renderToasts();
+            setTimeout(function () {
+              state.toasts = state.toasts.filter(function (t) { return t.id !== id; });
+              renderToasts();
+            }, 3200);
+          }
+
+          function svgIcon(name, size) {
+            size = size || 20;
+            var paths = {
+              catalog: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+              prize: '<rect x="3.5" y="8" width="17" height="4" rx="1"/><path d="M5 12v7.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V12M12 8v12.5"/><path d="M12 8H8.5a2.25 2.25 0 1 1 0-4.5C11 3.5 12 8 12 8Zm0 0h3.5a2.25 2.25 0 1 0 0-4.5C13 3.5 12 8 12 8Z"/>',
+              wallet: '<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M16 12h5.5"/><circle cx="16.5" cy="12" r="1" fill="currentColor"/>',
+              menu: '<path d="M4 7h16M4 12h10M4 17h16"/><circle cx="18.5" cy="12" r="1.5"/>',
+              profile: '<circle cx="12" cy="8" r="3.75"/><path d="M4.5 20c0-3.75 3.35-6.25 7.5-6.25s7.5 2.5 7.5 6.25"/>',
+              close: '<path d="M6 6l12 12M18 6L6 18"/>',
+              box: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>'
+            };
+            return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + (paths[name] || '') + '</svg>';
+          }
+
+          function visualHtml(item) {
+            if (item.customVisualType === 'lace-maid') {
+              return '<div style="width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#111114;position:relative;">' +
+                '<svg viewBox="0 0 220 280" style="width:72%;height:72%;color:#F5F5F7" fill="none" stroke="currentColor" stroke-width="1.3">' +
+                '<path d="M72 48L54 68l14 14 12-10v38l-34 98h128l-34-98V72l12 10 14-14-18-20-16 8c-12 6-32 6-44 0l-16-8Z" fill="#18181D"/>' +
+                '<path d="M84 50c8 12 44 12 52 0l-10 18-16-6-16 6-10-18Z" fill="#F5F5F7"/>' +
+                '<path d="M86 108h48l16 84c-20 8-60 8-80 0l16-84Z" fill="#F5F5F7" opacity="0.92"/>' +
+                '</svg><div class="sa-mono" style="position:absolute;bottom:8px;left:10px;right:10px;display:flex;justify-content:space-between;font-size:10px;color:#8E8E93"><span>LACE</span><span>' + esc(item.sku) + '</span></div></div>';
+            }
+            var src = (item.images && item.images[0]) || item.image || '';
+            if (src) {
+              return '<img src="' + esc(src) + '" alt="' + esc(item.title) + '" referrerpolicy="no-referrer" style="width:100%;height:100%;object-fit:cover;display:block;background:#131316" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\'" />' +
+                '<div style="display:none;width:100%;height:100%;flex-direction:column;align-items:center;justify-content:center;background:#151519;color:#8E8E93;padding:12px;text-align:center">' +
+                svgIcon('box', 26) + '<span class="sa-mono" style="font-size:11px;margin-top:8px;color:#F5F5F7">' + esc(item.sku) + '</span></div>';
+            }
+            return '<div style="width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#151519;color:#8E8E93;padding:12px;text-align:center">' +
+              svgIcon('box', 26) + '<span class="sa-mono" style="font-size:11px;margin-top:8px;color:#F5F5F7">' + esc((item.platform || 'ARCHIVE').toUpperCase()) + ' · ' + esc(item.sku) + '</span></div>';
+          }
+
+          // Setup permanent DOM structure: snow canvas, toast container, main container, nav, modal root
+          root.innerHTML = '<canvas id="sa-snow" class="sa-snow"></canvas>' +
+            '<div id="sa-toasts" class="sa-toast-wrap"></div>' +
+            '<div class="sa-shell">' +
+              '<header class="sa-header">' +
+                '<button id="sa-brand-btn" class="sa-brand">ARCHIVE</button>' +
+                '<button id="sa-bal-btn" class="sa-btn sa-sec-btn" style="height:38px;border-radius:10px">' +
+                  '<span style="color:#8E8E93;font-size:12px">Баланс</span>' +
+                  '<span id="sa-header-bal" class="sa-mono" style="font-weight:600"></span>' +
+                '</button>' +
+              '</header>' +
+              '<main id="sa-main"></main>' +
+            '</div>' +
+            '<nav class="sa-nav"><div id="sa-nav-inner" class="sa-nav-inner"></div></nav>' +
+            '<div id="sa-modals"></div>';
+
+          document.getElementById('sa-brand-btn').onclick = function () { goTab('catalog'); };
+          document.getElementById('sa-bal-btn').onclick = function () { goTab('wallet'); };
+
+          function renderToasts() {
+            var wrap = document.getElementById('sa-toasts');
+            wrap.innerHTML = state.toasts.map(function (t) {
+              return '<div class="sa-card sa-modal-anim" style="padding:12px 14px;background:rgba(19,19,22,0.96);border-color:rgba(255,255,255,0.14)">' +
+                '<div style="font-size:13px;font-weight:600;color:#F5F5F7">' + esc(t.title) + '</div>' +
+                (t.detail ? '<div style="font-size:11px;color:#8E8E93;margin-top:2px">' + esc(t.detail) + '</div>' : '') +
+              '</div>';
+            }).join('');
+          }
+
+          // Snowfall animation
+          var snowRaf = 0;
+          function updateSnow() {
+            cancelAnimationFrame(snowRaf);
+            var canvas = document.getElementById('sa-snow');
+            if (!canvas) return;
+            var ctx = canvas.getContext('2d');
+            if (!state.settings.snowEnabled) {
+              ctx.clearRect(0, 0, canvas.width, canvas.height);
+              return;
+            }
+            var w = window.innerWidth, h = window.innerHeight;
+            canvas.width = w; canvas.height = h;
+            var flakes = [];
+            for (var i = 0; i < (w < 640 ? 45 : 80); i++) {
+              flakes.push({ x: Math.random() * w, y: Math.random() * h, r: 0.9 + Math.random() * 2, sy: 18 + Math.random() * 32, sx: -5 + Math.random() * 10, a: 0.16 + Math.random() * 0.4, p: Math.random() * 6 });
+            }
+            var last = performance.now();
+            function loop(now) {
+              if (!state.settings.snowEnabled) return;
+              var dt = Math.min((now - last) / 1000, 0.05); last = now;
+              if (canvas.width !== window.innerWidth || canvas.height !== window.innerHeight) {
+                w = canvas.width = window.innerWidth; h = canvas.height = window.innerHeight;
+              }
+              ctx.clearRect(0, 0, w, h);
+              for (var i = 0; i < flakes.length; i++) {
+                var f = flakes[i];
+                f.p += dt; f.y += f.sy * dt; f.x += (f.sx + Math.sin(f.p) * 8) * dt;
+                if (f.y > h + 5) { f.y = -5; f.x = Math.random() * w; }
+                if (f.x > w + 5) f.x = -5; if (f.x < -5) f.x = w + 5;
+                ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(245,245,247,' + f.a + ')';
+                ctx.fill();
+              }
+              snowRaf = requestAnimationFrame(loop);
+            }
+            snowRaf = requestAnimationFrame(loop);
+          }
+
+          function goTab(next) {
+            if (next === state.tab) return;
+            state.dir = TAB_ORDER.indexOf(next) > TAB_ORDER.indexOf(state.tab) ? 'right' : 'left';
+            state.tab = next;
+            render();
+          }
+
+          function parseAndAddUrl(raw) {
+            var input = (raw || '').trim();
+            if (!input) return;
+            var lower = input.toLowerCase();
+            var platform = lower.indexOf('ozon') !== -1 ? 'ozon' : 'wildberries';
+            var m = input.match(/(\d{6,12})/);
+            var sku = m ? m[1] : String(Math.floor(10000000 + Math.random() * 89999999));
+            var item = {
+              id: platform + '-' + sku + '-' + Date.now(),
+              sku: sku,
+              platform: platform,
+              title: (platform === 'ozon' ? 'Товар Ozon #' : 'Товар Wildberries #') + sku,
+              brand: platform === 'ozon' ? 'Ozon Select' : 'WB Hardware',
+              price: 1990 + (Number(sku.slice(-3)) % 15) * 350,
+              images: [],
+              description: 'Позиция добавлена по ссылке/артикулу ' + sku + '. Нажмите «Редактировать» внутри карточки для уточнения деталей.',
+              specs: [{ label: 'Артикул', value: sku }, { label: 'Площадка', value: platform === 'ozon' ? 'Ozon' : 'Wildberries' }],
+              sourceUrl: input
+            };
+
+            // Try live WB card.json when online
+            if (platform === 'wildberries' && /^\d+$/.test(sku)) {
+              var numId = Number(sku);
+              var vol = Math.floor(numId / 100000);
+              var part = Math.floor(numId / 1000);
+              var b = vol <= 143 ? '01' : vol <= 287 ? '02' : vol <= 431 ? '03' : vol <= 719 ? '04' : vol <= 1007 ? '05' : vol <= 1313 ? '09' : vol <= 1601 ? '10' : vol <= 1919 ? '12' : vol <= 2189 ? '14' : vol <= 2621 ? '16' : '18';
+              var base = 'https://basket-' + b + '.wbbasket.ru/vol' + vol + '/part' + part + '/' + numId;
+              fetch(base + '/info/ru/card.json')
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (d) {
+                  if (d && d.imt_name) {
+                    item.title = d.imt_name;
+                    if (d.description) item.description = d.description;
+                    item.images = [base + '/images/big/1.webp', base + '/images/big/2.webp'];
+                  }
+                })
+                .catch(function () {})
+                .finally(function () {
+                  state.catalog.unshift(item);
+                  persist();
+                  toast('Товар добавлен в каталог', item.title);
+                  render();
+                });
+              return;
+            }
+
+            state.catalog.unshift(item);
+            persist();
+            toast('Товар добавлен в каталог', item.title);
+            render();
+          }
+
+          function renderNav() {
+            var items = [
+              { id: 'catalog', label: 'Каталог' },
+              { id: 'prize', label: 'Приз' },
+              { id: 'wallet', label: 'Кошелёк' },
+              { id: 'menu', label: 'Меню' },
+              { id: 'profile', label: 'Профиль' }
+            ];
+            var nav = document.getElementById('sa-nav-inner');
+            nav.innerHTML = items.map(function (it) {
+              var active = state.tab === it.id;
+              if (it.id === 'wallet') {
+                return '<div style="display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:6px">' +
+                  '<button data-tab="wallet" class="sa-btn sa-wallet-fab">' + svgIcon('wallet', 24) + '</button>' +
+                  '<span style="font-size:10px;margin-top:4px;color:' + (active ? '#F5F5F7' : '#8E8E93') + '">' + it.label + '</span>' +
+                '</div>';
+              }
+              return '<button data-tab="' + it.id + '" class="sa-btn sa-nav-item ' + (active ? 'active' : '') + '">' +
+                svgIcon(it.id, 20) + '<span>' + it.label + '</span></button>';
+            }).join('');
+            nav.querySelectorAll('[data-tab]').forEach(function (btn) {
+              btn.onclick = function () { goTab(btn.getAttribute('data-tab')); };
+            });
+          }
+
+          function renderMain() {
+            document.getElementById('sa-header-bal').textContent = fmt(state.balance) + ' ₽';
+            var main = document.getElementById('sa-main');
+            main.className = state.dir === 'right' ? 'sa-anim-r' : 'sa-anim-l';
+
+            if (state.tab === 'catalog') {
+              var list = state.catalog.filter(function (it) { return state.filter === 'all' || it.platform === state.filter; });
+              main.innerHTML = '<div style="display:flex;flex-direction:column;gap:20px">' +
+                '<section class="sa-card" style="padding:18px">' +
+                  '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">' +
+                    '<div><div style="font-size:16px;font-weight:600">Каталог маркетплейса</div><div style="font-size:12px;color:#8E8E93;margin-top:2px">Вставьте ссылку Wildberries / Ozon или артикул</div></div>' +
+                    '<span class="sa-mono" style="font-size:12px;color:#8E8E93">Позиций: ' + state.catalog.length + '</span>' +
+                  '</div>' +
+                  '<form id="sa-add-form" style="display:flex;gap:10px;flex-wrap:wrap">' +
+                    '<input id="sa-url-in" class="sa-input" style="flex:1;min-width:200px" placeholder="Добавить товар по ссылке Wildberries / Ozon" />' +
+                    '<button type="submit" class="sa-btn sa-primary-btn">Загрузить</button>' +
+                  '</form>' +
+                  '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">' +
+                    '<span style="font-size:11px;color:#8E8E93">Тест:</span>' +
+                    '<button type="button" data-sample="https://www.wildberries.ru/catalog/192837465/detail.aspx" class="sa-btn sa-sec-btn sa-mono" style="height:30px;font-size:11px;padding:0 10px">WB · 192837465</button>' +
+                    '<button type="button" data-sample="https://www.ozon.ru/product/884120311/" class="sa-btn sa-sec-btn sa-mono" style="height:30px;font-size:11px;padding:0 10px">Ozon · 884120311</button>' +
+                  '</div>' +
+                '</section>' +
+                '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+                  [['all', 'Все'], ['wildberries', 'Wildberries'], ['ozon', 'Ozon'], ['boutique', 'Бутик']].map(function (f) {
+                    var on = state.filter === f[0];
+                    return '<button data-flt="' + f[0] + '" class="sa-btn" style="height:36px;padding:0 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.08);font-size:12px;font-weight:500;background:' + (on ? '#F5F5F7' : '#131316') + ';color:' + (on ? '#0A0A0C' : '#8E8E93') + '">' + f[1] + '</button>';
+                  }).join('') +
+                '</div>' +
+                '<div class="sa-grid">' + list.map(function (it, idx) {
+                  return '<button data-prod="' + esc(it.id) + '" class="sa-btn sa-card sa-stagger" style="animation-delay:' + (idx * 35) + 'ms;padding:0;overflow:hidden;text-align:left;display:flex;flex-direction:column">' +
+                    '<div style="aspect-ratio:4/5;width:100%;border-bottom:1px solid rgba(255,255,255,0.06);overflow:hidden">' + visualHtml(it) + '</div>' +
+                    '<div style="padding:12px;width:100%">' +
+                      '<div style="font-size:11px;color:#8E8E93" class="sa-mono">' + esc(it.brand) + ' · ' + esc(it.sku) + '</div>' +
+                      '<div style="font-size:13px;font-weight:600;color:#F5F5F7;margin-top:4px;line-height:1.35">' + esc(it.title) + '</div>' +
+                      '<div class="sa-mono" style="font-size:14px;font-weight:600;color:#F5F5F7;margin-top:10px">' + fmt(it.price) + ' ₽</div>' +
+                    '</div>' +
+                  '</button>';
+                }).join('') + '</div>' +
+              '</div>';
+
+              document.getElementById('sa-add-form').onsubmit = function (e) {
+                e.preventDefault();
+                parseAndAddUrl(document.getElementById('sa-url-in').value);
+              };
+              main.querySelectorAll('[data-sample]').forEach(function (b) {
+                b.onclick = function () { parseAndAddUrl(b.getAttribute('data-sample')); };
+              });
+              main.querySelectorAll('[data-flt]').forEach(function (b) {
+                b.onclick = function () { state.filter = b.getAttribute('data-flt'); render(); };
+              });
+              main.querySelectorAll('[data-prod]').forEach(function (b) {
+                b.onclick = function () {
+                  var id = b.getAttribute('data-prod');
+                  state.selectedProduct = state.catalog.find(function (x) { return x.id === id; }) || null;
+                  state.editingProduct = false;
+                  renderModals();
+                };
+              });
+            }
+
+            else if (state.tab === 'prize') {
+              var tier = DAILY_PRIZES[(state.prize.currentDay - 1) % 7];
+              var nextAt = state.prize.lastClaimAt ? state.prize.lastClaimAt + 86400000 : 0;
+              var rem = Math.max(0, nextAt - Date.now());
+              var can = rem === 0;
+              var sec = Math.floor(rem / 1000);
+              var timerStr = String(Math.floor(sec / 3600)).padStart(2, '0') + ':' + String(Math.floor((sec % 3600) / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
+
+              main.innerHTML = '<div style="display:flex;flex-direction:column;gap:20px">' +
+                '<section class="sa-card" style="padding:22px">' +
+                  '<div style="font-size:12px;color:#8E8E93">Ежедневная награда</div>' +
+                  '<div style="font-size:20px;font-weight:600;margin-top:4px">День ' + tier.day + ' из 7 — ' + esc(tier.label) + '</div>' +
+                  '<div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:14px;margin-top:20px;padding-top:16px;border-top:1px solid rgba(255,255,255,0.08)">' +
+                    '<div class="sa-mono" style="font-size:32px;font-weight:600">' + (can ? '+' + fmt(tier.reward) + ' ₽' : timerStr) + '</div>' +
+                    '<div style="display:flex;gap:8px">' +
+                      '<button id="sa-claim" ' + (can ? '' : 'disabled') + ' class="sa-btn sa-primary-btn" style="opacity:' + (can ? 1 : 0.45) + '">' + (can ? 'Забрать награду' : 'Ожидание') + '</button>' +
+                      (!can ? '<button id="sa-ff" class="sa-btn sa-sec-btn">Ускорить 24ч</button>' : '') +
+                    '</div>' +
+                  '</div>' +
+                '</section>' +
+                '<div class="sa-grid">' + DAILY_PRIZES.map(function (d) {
+                  var cur = d.day === state.prize.currentDay;
+                  return '<div class="sa-card" style="padding:14px;border-color:' + (cur ? 'rgba(245,245,247,0.45)' : 'rgba(255,255,255,0.08)') + '">' +
+                    '<div class="sa-mono" style="font-size:11px;color:#8E8E93">День ' + d.day + '</div>' +
+                    '<div class="sa-mono" style="font-size:16px;font-weight:600;margin-top:10px">' + fmt(d.reward) + ' ₽</div>' +
+                    '<div style="font-size:11px;color:#8E8E93;margin-top:4px">' + esc(d.label) + '</div>' +
+                  '</div>';
+                }).join('') + '</div>' +
+              '</div>';
+
+              var claimBtn = document.getElementById('sa-claim');
+              if (claimBtn && can) {
+                claimBtn.onclick = function () {
+                  state.balance += tier.reward;
+                  state.prize = { currentDay: tier.day >= 7 ? 1 : tier.day + 1, lastClaimAt: Date.now() };
+                  state.tx.unshift({ id: 'p-' + Date.now(), title: 'Ежедневный приз · День ' + tier.day, subtitle: tier.label, amount: tier.reward, createdAt: Date.now() });
+                  persist();
+                  toast('+' + fmt(tier.reward) + ' ₽ на баланс', 'Награда получена');
+                  render();
+                };
+              }
+              var ffBtn = document.getElementById('sa-ff');
+              if (ffBtn) {
+                ffBtn.onclick = function () { state.prize.lastClaimAt = null; persist(); render(); };
+              }
+            }
+
+            else if (state.tab === 'wallet') {
+              main.innerHTML = '<div style="display:flex;flex-direction:column;gap:20px">' +
+                '<section class="sa-card" style="padding:22px">' +
+                  '<div style="font-size:12px;color:#8E8E93">Личный баланс</div>' +
+                  '<div class="sa-mono" style="font-size:38px;font-weight:600;margin-top:8px">' + fmt(state.balance) + ' ₽</div>' +
+                  '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:18px">' +
+                    '<button id="sa-w-top" class="sa-btn sa-primary-btn">Пополнить</button>' +
+                    '<button id="sa-w-wd" class="sa-btn sa-sec-btn">Вывести</button>' +
+                    '<button id="sa-w-hist" class="sa-btn sa-sec-btn">История</button>' +
+                  '</div>' +
+                  (state.walletMode === 'topup' ? '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;padding-top:16px;border-top:1px solid rgba(255,255,255,0.08)">' +
+                    [1000, 3000, 10000, 25000].map(function (a) {
+                      return '<button data-top="' + a + '" class="sa-btn sa-sec-btn sa-mono">+' + fmt(a) + ' ₽</button>';
+                    }).join('') + '</div>' : '') +
+                  (state.walletMode === 'withdraw' ? '<div style="display:flex;flex-direction:column;gap:8px;margin-top:16px;padding-top:16px;border-top:1px solid rgba(255,255,255,0.08)">' +
+                    '<button data-wd="На розовый пиджак Егору" class="sa-btn sa-sec-btn" style="justify-content:space-between"><span>На розовый пиджак Егору</span><span class="sa-mono">−1 000 ₽</span></button>' +
+                    '<button data-wd="На корм 3D-тушканчику" class="sa-btn sa-sec-btn" style="justify-content:space-between"><span>На корм 3D-тушканчику</span><span class="sa-mono">−1 000 ₽</span></button>' +
+                  '</div>' : '') +
+                '</section>' +
+                '<section class="sa-card" style="overflow:hidden">' +
+                  '<div style="padding:14px 18px;border-bottom:1px solid rgba(255,255,255,0.08);font-size:13px;font-weight:600">История операций</div>' +
+                  state.tx.slice(0, 15).map(function (t) {
+                    return '<div style="padding:12px 18px;border-bottom:1px solid rgba(255,255,255,0.05);display:flex;justify-content:space-between;gap:12px">' +
+                      '<div><div style="font-size:13px;font-weight:500">' + esc(t.title) + '</div><div style="font-size:11px;color:#8E8E93">' + esc(t.subtitle) + '</div></div>' +
+                      '<div class="sa-mono" style="font-size:13px;font-weight:600">' + (t.amount >= 0 ? '+' : '−') + fmt(Math.abs(t.amount)) + ' ₽</div>' +
+                    '</div>';
+                  }).join('') +
+                '</section>' +
+              '</div>';
+
+              document.getElementById('sa-w-top').onclick = function () { state.walletMode = state.walletMode === 'topup' ? 'overview' : 'topup'; render(); };
+              document.getElementById('sa-w-wd').onclick = function () { state.walletMode = state.walletMode === 'withdraw' ? 'overview' : 'withdraw'; render(); };
+              document.getElementById('sa-w-hist').onclick = function () { state.walletMode = 'overview'; render(); };
+              main.querySelectorAll('[data-top]').forEach(function (b) {
+                b.onclick = function () {
+                  var a = Number(b.getAttribute('data-top'));
+                  state.balance += a;
+                  state.tx.unshift({ id: 'top-' + Date.now(), title: 'Пополнение кошелька', subtitle: 'Быстрый депозит', amount: a, createdAt: Date.now() });
+                  persist(); toast('+' + fmt(a) + ' ₽', 'Баланс пополнен'); render();
+                };
+              });
+              main.querySelectorAll('[data-wd]').forEach(function (b) {
+                b.onclick = function () {
+                  if (state.balance < 1000) { toast('Недостаточно средств'); return; }
+                  var label = b.getAttribute('data-wd');
+                  state.balance -= 1000;
+                  state.tx.unshift({ id: 'wd-' + Date.now(), title: 'Вывод средств', subtitle: label, amount: -1000, createdAt: Date.now() });
+                  persist(); toast('Переведено 1 000 ₽', label); render();
+                };
+              });
+            }
+
+            else if (state.tab === 'menu') {
+              main.innerHTML = '<div style="display:flex;flex-direction:column;gap:20px">' +
+                '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">' +
+                  '<div class="sa-card" style="padding:14px"><div style="font-size:11px;color:#8E8E93">Каталог</div><div class="sa-mono" style="font-size:18px;font-weight:600;margin-top:4px">' + state.catalog.length + '</div></div>' +
+                  '<div class="sa-card" style="padding:14px"><div style="font-size:11px;color:#8E8E93">Рекорд 3D</div><div class="sa-mono" style="font-size:18px;font-weight:600;margin-top:4px">' + state.record + ' м</div></div>' +
+                  '<div class="sa-card" style="padding:14px"><div style="font-size:11px;color:#8E8E93">Гардероб Егора</div><div class="sa-mono" style="font-size:18px;font-weight:600;margin-top:4px">' + state.profile.egorWardrobeCount + ' шт.</div></div>' +
+                '</div>' +
+                '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px">' +
+                  '<button id="sa-open-jerboa" class="sa-btn sa-card" style="padding:20px;text-align:left;display:flex;flex-direction:column;justify-content:space-between;min-height:170px">' +
+                    '<div style="display:flex;justify-content:space-between;align-items:center;width:100%"><span class="sa-mono" style="font-size:11px;color:#0A0A0C;background:#F5F5F7;padding:5px 10px;border-radius:8px;font-weight:600">3D ИГРА</span><span class="sa-mono" style="font-size:12px;color:#8E8E93">Three.js</span></div>' +
+                    '<div style="margin-top:24px"><div style="font-size:18px;font-weight:600;color:#F5F5F7">Тушканчик-Гонки 3D</div><div style="font-size:12px;color:#8E8E93;margin-top:6px">Свайпы, прыжки, уклонения и монеты прямо в кошелёк.</div></div>' +
+                  '</button>' +
+                  '<button id="sa-open-egor" class="sa-btn sa-card" style="padding:20px;text-align:left;display:flex;flex-direction:column;justify-content:space-between;min-height:170px;border-color:rgba(244,114,182,0.38)">' +
+                    '<div style="display:flex;justify-content:space-between;align-items:center;width:100%"><span class="sa-mono" style="font-size:11px;color:#0A0A0C;background:#F472B6;padding:5px 10px;border-radius:8px;font-weight:600">БУТИК</span><span class="sa-mono" style="font-size:12px;color:#8E8E93">6 позиций</span></div>' +
+                    '<div style="margin-top:24px"><div style="font-size:18px;font-weight:600;color:#F5F5F7">Одежда для Егора Кишиченко</div><div style="font-size:12px;color:#8E8E93;margin-top:6px">Костюмы горничной, розовый бархат и ушки с титаном.</div></div>' +
+                  '</button>' +
+                '</div>' +
+              '</div>';
+
+              document.getElementById('sa-open-jerboa').onclick = function () { state.jerboaOpen = true; renderModals(); };
+              document.getElementById('sa-open-egor').onclick = function () { state.boutiqueOpen = true; renderModals(); };
+            }
+
+            else if (state.tab === 'profile') {
+              main.innerHTML = '<div style="display:flex;flex-direction:column;gap:20px">' +
+                '<section class="sa-card" style="padding:18px;display:flex;align-items:center;gap:14px">' +
+                  '<img src="./src/assets/images/egor_avatar_1797499744150.jpg" alt="Аватар" style="width:58px;height:58px;border-radius:14px;object-fit:cover;background:#1B1B1F" onerror="this.style.display=\'none\'" />' +
+                  '<div><div style="font-size:17px;font-weight:600">' + esc(state.profile.nickname) + '</div><div class="sa-mono" style="font-size:12px;color:#8E8E93;margin-top:4px">' + esc(state.profile.userId) + ' · Скидка ' + state.profile.activeDiscountPct + '%</div></div>' +
+                '</section>' +
+                '<section class="sa-card" style="padding:18px">' +
+                  '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:#0A0A0C;padding:4px;border-radius:12px;border:1px solid rgba(255,255,255,0.08)">' +
+                    [['topup', 'Пополнения'], ['promo', 'Промокоды'], ['settings', 'Настройки']].map(function (t) {
+                      var on = state.profileSub === t[0];
+                      return '<button data-psub="' + t[0] + '" class="sa-btn" style="height:38px;border-radius:8px;border:none;font-size:12px;font-weight:500;background:' + (on ? '#F5F5F7' : 'transparent') + ';color:' + (on ? '#0A0A0C' : '#8E8E93') + '">' + t[1] + '</button>';
+                    }).join('') +
+                  '</div>' +
+                  '<div id="sa-p-body" style="margin-top:18px;min-height:220px"></div>' +
+                '</section>' +
+              '</div>';
+
+              main.querySelectorAll('[data-psub]').forEach(function (b) {
+                b.onclick = function () { state.profileSub = b.getAttribute('data-psub'); render(); };
+              });
+
+              var body = document.getElementById('sa-p-body');
+              if (state.profileSub === 'topup') {
+                body.innerHTML = '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">' +
+                  [1000, 5000, 15000, 50000].map(function (a) {
+                    return '<button data-ptop="' + a + '" class="sa-btn sa-sec-btn sa-mono">+' + fmt(a) + ' ₽</button>';
+                  }).join('') + '</div>';
+                body.querySelectorAll('[data-ptop]').forEach(function (b) {
+                  b.onclick = function () {
+                    var a = Number(b.getAttribute('data-ptop'));
+                    state.balance += a;
+                    state.tx.unshift({ id: 'pt-' + Date.now(), title: 'Пополнение из профиля', subtitle: 'СБП Мгновенно', amount: a, createdAt: Date.now() });
+                    persist(); toast('+' + fmt(a) + ' ₽', 'Зачислено'); render();
+                  };
+                });
+              } else if (state.profileSub === 'promo') {
+                body.innerHTML = '<form id="sa-pr-form" style="display:flex;gap:8px;margin-bottom:14px">' +
+                  '<input id="sa-pr-in" class="sa-input sa-mono" placeholder="EGOR / TUSHKAN / MAID / PINK" />' +
+                  '<button class="sa-btn sa-primary-btn">Применить</button></form>' +
+                  '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px">' +
+                  Object.keys(PROMOS).map(function (c) {
+                    var used = state.profile.usedPromos.indexOf(c) !== -1;
+                    return '<button data-code="' + c + '" ' + (used ? 'disabled' : '') + ' class="sa-btn sa-sec-btn" style="height:auto;padding:12px;flex-direction:column;align-items:flex-start;opacity:' + (used ? 0.5 : 1) + '">' +
+                      '<span class="sa-mono" style="font-weight:600">' + c + '</span>' +
+                      '<span style="font-size:11px;color:#8E8E93;text-align:left">' + esc(PROMOS[c].label) + '</span></button>';
+                  }).join('') + '</div>';
+
+                function applyCode(code) {
+                  code = (code || '').trim().toUpperCase();
+                  if (!PROMOS[code]) { toast('Промокод не найден'); return; }
+                  if (state.profile.usedPromos.indexOf(code) !== -1) { toast('Уже использован'); return; }
+                  var p = PROMOS[code];
+                  state.balance += p.bonus;
+                  state.profile.usedPromos.push(code);
+                  state.profile.activeDiscountPct = Math.max(state.profile.activeDiscountPct, p.discountPct);
+                  state.tx.unshift({ id: 'pr-' + Date.now(), title: 'Промокод ' + code, subtitle: p.label, amount: p.bonus, createdAt: Date.now() });
+                  persist(); toast('Активирован ' + code, p.label); render();
+                }
+                document.getElementById('sa-pr-form').onsubmit = function (e) { e.preventDefault(); applyCode(document.getElementById('sa-pr-in').value); };
+                body.querySelectorAll('[data-code]').forEach(function (b) { b.onclick = function () { applyCode(b.getAttribute('data-code')); }; });
+              } else {
+                body.innerHTML = '<div style="display:flex;flex-direction:column;gap:10px">' +
+                  '<button id="sa-tog-snow" class="sa-btn sa-sec-btn" style="justify-content:space-between"><span>Анимация снега</span><span class="sa-mono">' + (state.settings.snowEnabled ? 'ВКЛ' : 'ВЫКЛ') + '</span></button>' +
+                  '<button id="sa-clr-cat" class="sa-btn sa-sec-btn">Очистить каталог</button>' +
+                '</div>';
+                document.getElementById('sa-tog-snow').onclick = function () { state.settings.snowEnabled = !state.settings.snowEnabled; persist(); updateSnow(); render(); };
+                document.getElementById('sa-clr-cat').onclick = function () { state.catalog = []; persist(); toast('Каталог очищен'); render(); };
+              }
+            }
+          }
+
+          var cleanupGame = null;
+          function renderModals() {
+            var m = document.getElementById('sa-modals');
+            if (cleanupGame) { cleanupGame(); cleanupGame = null; }
+
+            if (state.selectedProduct) {
+              var p = state.selectedProduct;
+              m.innerHTML = '<div id="sa-m-bg" class="sa-modal-backdrop"><div class="sa-card sa-modal-anim" style="width:100%;max-width:620px;max-height:88vh;overflow-y:auto;padding:20px" onclick="event.stopPropagation()">' +
+                '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">' +
+                  '<span class="sa-mono" style="font-size:12px;color:#8E8E93">' + esc(p.brand) + ' · ' + esc(p.sku) + '</span>' +
+                  '<button id="sa-m-close" class="sa-btn sa-sec-btn" style="width:38px;height:38px;padding:0">' + svgIcon('close', 16) + '</button>' +
+                '</div>' +
+                '<div style="aspect-ratio:4/3;border-radius:14px;overflow:hidden;border:1px solid rgba(255,255,255,0.08);margin-bottom:14px">' + visualHtml(p) + '</div>' +
+                '<h2 style="font-size:18px;font-weight:600;margin:0 0 8px">' + esc(p.title) + '</h2>' +
+                '<div class="sa-mono" style="font-size:22px;font-weight:600;margin-bottom:12px">' + fmt(p.price) + ' ₽</div>' +
+                '<p style="font-size:13px;color:#8E8E93;line-height:1.5;margin:0 0 16px">' + esc(p.description) + '</p>' +
+                '<div style="border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;margin-bottom:18px">' +
+                  (p.specs || []).map(function (s) {
+                    return '<div style="display:flex;justify-content:space-between;padding:6px 0;font-size:12px;border-bottom:1px solid rgba(255,255,255,0.05)"><span style="color:#8E8E93">' + esc(s.label) + '</span><span class="sa-mono">' + esc(s.value) + '</span></div>';
+                  }).join('') +
+                '</div>' +
+                '<div style="display:flex;gap:10px">' +
+                  '<button id="sa-m-del" class="sa-btn sa-sec-btn">Удалить</button>' +
+                  '<button id="sa-m-buy" class="sa-btn sa-primary-btn" style="flex:1">Купить за ' + fmt(p.price) + ' ₽</button>' +
+                '</div>' +
+              '</div></div>';
+
+              document.getElementById('sa-m-bg').onclick = function () { state.selectedProduct = null; renderModals(); };
+              document.getElementById('sa-m-close').onclick = function () { state.selectedProduct = null; renderModals(); };
+              document.getElementById('sa-m-del').onclick = function () {
+                state.catalog = state.catalog.filter(function (x) { return x.id !== p.id; });
+                state.selectedProduct = null; persist(); toast('Удалено'); render(); renderModals();
+              };
+              document.getElementById('sa-m-buy').onclick = function () {
+                if (state.balance < p.price) { toast('Недостаточно средств'); return; }
+                state.balance -= p.price;
+                state.tx.unshift({ id: 'buy-' + Date.now(), title: p.title, subtitle: 'Покупка', amount: -p.price, createdAt: Date.now() });
+                state.selectedProduct = null; persist(); toast('Покупка оформлена', p.title); render(); renderModals();
+              };
+              return;
+            }
+
+            if (state.boutiqueOpen) {
+              m.innerHTML = '<div id="sa-b-bg" class="sa-modal-backdrop"><div class="sa-card sa-modal-anim" style="width:100%;max-width:920px;max-height:90vh;display:flex;flex-direction:column;overflow:hidden" onclick="event.stopPropagation()">' +
+                '<div style="padding:16px 20px;border-bottom:1px solid rgba(255,255,255,0.08);display:flex;justify-content:space-between;align-items:center">' +
+                  '<div><div style="font-size:11px;color:#F472B6">Частный бутик · AW26</div><div style="font-size:17px;font-weight:600">Одежда для Егора Кишиченко</div></div>' +
+                  '<button id="sa-b-close" class="sa-btn sa-sec-btn" style="width:40px;height:40px;padding:0">' + svgIcon('close', 18) + '</button>' +
+                '</div>' +
+                '<div style="padding:18px;overflow-y:auto" class="sa-grid">' +
+                  EGOR_ITEMS.map(function (it) {
+                    var sz = state.sizes[it.id] || it.sizes[0];
+                    return '<div class="sa-card" style="overflow:hidden;display:flex;flex-direction:column">' +
+                      '<div style="aspect-ratio:4/5;border-bottom:1px solid rgba(255,255,255,0.06)">' + visualHtml(it) + '</div>' +
+                      '<div style="padding:14px;display:flex;flex-direction:column;gap:10px;flex:1;justify-content:space-between">' +
+                        '<div><div style="font-size:11px;color:#8E8E93">' + esc(it.category) + '</div><div style="font-size:14px;font-weight:600;margin-top:4px">' + esc(it.title) + '</div><div style="font-size:12px;color:#8E8E93;margin-top:6px">' + esc(it.description) + '</div></div>' +
+                        '<div><div class="sa-mono" style="font-size:16px;font-weight:600;margin-bottom:10px">' + fmt(it.price) + ' ₽</div>' +
+                        '<div style="display:flex;gap:8px">' +
+                          '<button data-badd="' + it.id + '" class="sa-btn sa-sec-btn" style="font-size:12px">В каталог</button>' +
+                          '<button data-bbuy="' + it.id + '" class="sa-btn sa-primary-btn" style="flex:1;font-size:12px;background:' + (it.id === 'egor-pink-suit' ? '#F472B6' : '#F5F5F7') + '">Купить Егору</button>' +
+                        '</div></div>' +
+                      '</div>' +
+                    '</div>';
+                  }).join('') +
+                '</div>' +
+              '</div></div>';
+
+              document.getElementById('sa-b-bg').onclick = function () { state.boutiqueOpen = false; renderModals(); };
+              document.getElementById('sa-b-close').onclick = function () { state.boutiqueOpen = false; renderModals(); };
+              m.querySelectorAll('[data-badd]').forEach(function (b) {
+                b.onclick = function () {
+                  var it = EGOR_ITEMS.find(function (x) { return x.id === b.getAttribute('data-badd'); });
+                  if (!it) return;
+                  state.catalog.unshift({ id: 'b-' + Date.now(), sku: it.sku, platform: 'boutique', title: it.title, brand: 'Бутик Егора', price: it.price, images: it.image ? [it.image] : [], customVisualType: it.customVisualType, description: it.description, specs: it.specs });
+                  persist(); toast('Добавлено в каталог', it.title); render();
+                };
+              });
+              m.querySelectorAll('[data-bbuy]').forEach(function (b) {
+                b.onclick = function () {
+                  var it = EGOR_ITEMS.find(function (x) { return x.id === b.getAttribute('data-bbuy'); });
+                  if (!it) return;
+                  if (state.balance < it.price) { toast('Недостаточно средств'); return; }
+                  state.balance -= it.price;
+                  state.profile.egorWardrobeCount += 1;
+                  state.tx.unshift({ id: 'eb-' + Date.now(), title: 'Для Егора: ' + it.title, subtitle: it.roflNote, amount: -it.price, createdAt: Date.now() });
+                  persist(); toast('Егор получил обновку!', it.title); render();
+                };
+              });
+              return;
+            }
+
+            if (state.jerboaOpen) {
+              m.innerHTML = '<div class="sa-modal-backdrop" style="padding:0"><div class="sa-card sa-modal-anim" style="width:100%;height:100%;max-width:900px;max-height:92vh;position:relative;overflow:hidden;display:flex;flex-direction:column" onclick="event.stopPropagation()">' +
+                '<div style="position:absolute;top:14px;left:14px;right:14px;z-index:20;display:flex;justify-content:space-between;align-items:center;pointer-events:none">' +
+                  '<div id="sa-j-hud" class="sa-card sa-mono" style="padding:10px 14px;font-size:13px;pointer-events:auto">Дистанция: 0 м · Рекорд: ' + state.record + ' м</div>' +
+                  '<button id="sa-j-close" class="sa-btn sa-sec-btn" style="width:42px;height:42px;padding:0;pointer-events:auto">' + svgIcon('close', 18) + '</button>' +
+                '</div>' +
+                '<div id="sa-j-mount" style="flex:1;width:100%;height:100%;background:#0A0A0C;position:relative"></div>' +
+                '<div style="position:absolute;bottom:16px;left:16px;right:16px;z-index:20;display:flex;gap:10px;max-width:420px;margin:0 auto">' +
+                  '<button id="sa-j-l" class="sa-btn sa-sec-btn" style="flex:1;height:52px">← Влево</button>' +
+                  '<button id="sa-j-u" class="sa-btn sa-primary-btn" style="flex:1;height:52px">Прыжок</button>' +
+                  '<button id="sa-j-r" class="sa-btn sa-sec-btn" style="flex:1;height:52px">Вправо →</button>' +
+                '</div>' +
+              '</div></div>';
+
+              document.getElementById('sa-j-close').onclick = function () { state.jerboaOpen = false; renderModals(); };
+              bootStandaloneJerboa(document.getElementById('sa-j-mount'), document.getElementById('sa-j-hud'));
+              return;
+            }
+
+            m.innerHTML = '';
+          }
+
+          function bootStandaloneJerboa(container, hud) {
+            function startThree() {
+              var T = window.THREE;
+              if (!T) {
+                container.innerHTML = '<div style="height:100%;display:flex;align-items:center;justify-content:center;color:#8E8E93;font-size:13px">Для 3D-игры требуется подключение к интернету (CDN Three.js)</div>';
+                return;
+              }
+              var renderer = new T.WebGLRenderer({ antialias: true });
+              var w = container.clientWidth || window.innerWidth, h = container.clientHeight || window.innerHeight;
+              renderer.setSize(w, h);
+              renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+              container.appendChild(renderer.domElement);
+
+              var scene = new T.Scene();
+              scene.background = new T.Color(0x0a0a0e);
+              scene.fog = new T.FogExp2(0x0a0a0e, 0.024);
+
+              var camera = new T.PerspectiveCamera(58, w / h, 0.1, 120);
+              camera.position.set(0, 3.5, 5.8);
+              camera.lookAt(0, 0.8, -4);
+
+              scene.add(new T.HemisphereLight(0xa5bfff, 0x18181f, 0.85));
+              var dir = new T.DirectionalLight(0xfff1dc, 1.4);
+              dir.position.set(6, 12, 8);
+              scene.add(dir);
+
+              var road = new T.Mesh(new T.PlaneGeometry(7.6, 160), new T.MeshStandardMaterial({ color: 0x15151a, roughness: 0.85 }));
+              road.rotation.x = -Math.PI / 2;
+              road.position.z = -60;
+              scene.add(road);
+
+              // Composite Jerboa
+              var jerboa = new T.Group();
+              var fur = new T.MeshStandardMaterial({ color: 0xd6b58d, roughness: 0.85 });
+              var earMat = new T.MeshStandardMaterial({ color: 0xe6a5b2, roughness: 0.7 });
+              var body = new T.Mesh(new T.SphereGeometry(0.42, 18, 14), fur);
+              body.position.y = 0.6;
+              var head = new T.Mesh(new T.SphereGeometry(0.32, 16, 12), fur);
+              head.position.set(0, 0.92, -0.26);
+              var earL = new T.Mesh(new T.CylinderGeometry(0.06, 0.08, 0.55, 8), earMat);
+              earL.position.set(-0.18, 1.32, -0.2); earL.rotation.z = 0.25;
+              var earR = earL.clone(); earR.position.x = 0.18; earR.rotation.z = -0.25;
+              var tail = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 1.5, 8), fur);
+              tail.rotation.x = Math.PI / 2.3; tail.position.set(0, 0.6, 0.95);
+              jerboa.add(body, head, earL, earR, tail);
+              scene.add(jerboa);
+
+              var lane = 1, vy = 0, onGround = true, dist = 0, coins = 0, speed = 15, dead = false;
+              var LANES = [-2.4, 0, 2.4];
+              var items = [];
+              for (var i = 0; i < 12; i++) {
+                var isCoin = i % 2 === 1;
+                var mesh = isCoin
+                  ? new T.Mesh(new T.CylinderGeometry(0.4, 0.4, 0.1, 14), new T.MeshStandardMaterial({ color: 0xf5c451, metalness: 0.8, roughness: 0.2 }))
+                  : new T.Mesh(new T.BoxGeometry(1.4, 1.1, 1.2), new T.MeshStandardMaterial({ color: 0x2d2d36 }));
+                if (isCoin) mesh.rotation.x = Math.PI / 2;
+                var ln = Math.floor(Math.random() * 3);
+                mesh.position.set(LANES[ln], isCoin ? 0.7 : 0.55, -22 - i * 11);
+                scene.add(mesh);
+                items.push({ mesh: mesh, lane: ln, kind: isCoin ? 'coin' : 'obs', active: true });
+              }
+
+              document.getElementById('sa-j-l').onclick = function () { lane = Math.max(0, lane - 1); };
+              document.getElementById('sa-j-r').onclick = function () { lane = Math.min(2, lane + 1); };
+              document.getElementById('sa-j-u').onclick = function () { if (onGround) { vy = 11.5; onGround = false; } };
+              function onKey(e) {
+                if (e.code === 'ArrowLeft' || e.code === 'KeyA') lane = Math.max(0, lane - 1);
+                if (e.code === 'ArrowRight' || e.code === 'KeyD') lane = Math.min(2, lane + 1);
+                if ((e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') && onGround) { vy = 11.5; onGround = false; }
+              }
+              window.addEventListener('keydown', onKey);
+
+              var raf = 0, last = performance.now();
+              function tick(now) {
+                var dt = Math.min((now - last) / 1000, 0.05); last = now;
+                if (!dead) {
+                  speed = Math.min(32, speed + dt * 0.4);
+                  dist += speed * dt;
+                  jerboa.position.x += (LANES[lane] - jerboa.position.x) * Math.min(1, dt * 12);
+                  if (!onGround) {
+                    jerboa.position.y += vy * dt; vy -= 29 * dt;
+                    if (jerboa.position.y <= 0) { jerboa.position.y = 0; vy = 0; onGround = true; }
+                  }
+                  for (var i = 0; i < items.length; i++) {
+                    var it = items[i];
+                    it.mesh.position.z += speed * dt;
+                    if (it.kind === 'coin') it.mesh.rotation.z += dt * 3;
+                    if (it.active && Math.abs(it.mesh.position.z) < 0.9) {
+                      var dx = Math.abs(jerboa.position.x - LANES[it.lane]);
+                      if (it.kind === 'obs' && dx < 0.8 && jerboa.position.y < 0.9) {
+                        dead = true;
+                        var dInt = Math.floor(dist);
+                        if (dInt > state.record) state.record = dInt;
+                        if (coins > 0) {
+                          state.balance += coins * 50;
+                          state.tx.unshift({ id: 'g-' + Date.now(), title: 'Тушканчик-Гонки 3D', subtitle: 'Дистанция ' + dInt + ' м', amount: coins * 50, createdAt: Date.now() });
+                        }
+                        persist(); render();
+                        hud.innerHTML = 'Финиш: ' + dInt + ' м · +' + (coins * 50) + ' ₽ · <button id="sa-j-rst" style="background:#F5F5F7;color:#0A0A0C;border:none;border-radius:6px;padding:3px 8px;cursor:pointer;font-weight:600">Рестарт</button>';
+                        document.getElementById('sa-j-rst').onclick = function () {
+                          dead = false; dist = 0; coins = 0; speed = 15; lane = 1;
+                          for (var k = 0; k < items.length; k++) { items[k].mesh.position.z = -22 - k * 11; items[k].active = true; items[k].mesh.visible = true; }
+                        };
+                      } else if (it.kind === 'coin' && dx < 0.9 && jerboa.position.y < 1.3) {
+                        it.active = false; it.mesh.visible = false; coins += 1;
+                      }
+                    }
+                    if (it.mesh.position.z > 7) {
+                      it.mesh.position.z -= 132; it.lane = Math.floor(Math.random() * 3);
+                      it.mesh.position.x = LANES[it.lane]; it.active = true; it.mesh.visible = true;
+                    }
+                  }
+                  hud.textContent = 'Дистанция: ' + Math.floor(dist) + ' м · Монеты: +' + (coins * 50) + ' ₽ · Рекорд: ' + Math.max(state.record, Math.floor(dist)) + ' м';
+                }
+                renderer.render(scene, camera);
+                raf = requestAnimationFrame(tick);
+              }
+              raf = requestAnimationFrame(tick);
+
+              cleanupGame = function () {
+                cancelAnimationFrame(raf);
+                window.removeEventListener('keydown', onKey);
+                renderer.dispose();
+              };
+            }
+
+            if (window.THREE) {
+              startThree();
+            } else {
+              container.innerHTML = '<div style="height:100%;display:flex;align-items:center;justify-content:center;color:#8E8E93;font-size:13px">Загрузка 3D-движка...</div>';
+              var sc = document.createElement('script');
+              sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
+              sc.onload = function () { container.innerHTML = ''; startThree(); };
+              sc.onerror = function () { startThree(); };
+              document.head.appendChild(sc);
+            }
+          }
+
+          function render() {
+            renderNav();
+            renderMain();
+          }
+
+          updateSnow();
+          render();
+          setInterval(function () { if (state.tab === 'prize') renderMain(); }, 1000);
+        }
+
+        if (window.location.protocol === 'file:') {
+          if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', bootStandaloneIfNeeded);
+          } else {
+            bootStandaloneIfNeeded();
+          }
+        } else {
+          window.addEventListener('DOMContentLoaded', function () {
+            setTimeout(bootStandaloneIfNeeded, 250);
+          });
+        }
+      })();
+    </script>
   </body>
 </html>
